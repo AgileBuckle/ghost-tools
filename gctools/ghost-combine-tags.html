@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ghost Admin Tools</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #161616;
+    --border: #2a2a2a;
+    --accent: #e8ff47;
+    --accent-dim: rgba(232,255,71,0.12);
+    --text: #f0f0f0;
+    --muted: #666;
+    --danger: #ff4747;
+    --danger-dim: rgba(255,71,71,0.12);
+    --success: #47ff9b;
+    --purple: #7c7cff;
+    --purple-dim: rgba(124,124,255,0.12);
+    --radius: 6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 80px;
+  }
+
+  header { width: 100%; max-width: 720px; margin-bottom: 48px; }
+  header h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--accent);
+  }
+  header p { margin-top: 10px; font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 20px;
+  }
+
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+    margin-top: 16px;
+  }
+  label:first-of-type { margin-top: 0; }
+
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.82rem;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus { border-color: var(--accent); }
+
+  select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.82rem;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+  }
+  select:focus { border-color: var(--accent); }
+
+  .hint { font-size: 0.68rem; color: var(--muted); margin-top: 5px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: var(--radius);
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+    padding: 11px 22px;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    margin-top: 20px;
+  }
+  .btn:hover { opacity: 0.88; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  .btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+
+  .error-box {
+    background: var(--danger-dim);
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 0.78rem;
+    color: var(--danger);
+    margin-top: 14px;
+    display: none;
+  }
+
+  .success-box {
+    background: rgba(71,255,155,0.08);
+    border: 1px solid var(--success);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 0.78rem;
+    color: var(--success);
+    margin-top: 14px;
+    display: none;
+  }
+
+  /* Tool switcher */
+  .tool-switcher {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 20px;
+  }
+  .tool-btn {
+    flex: 1;
+    padding: 14px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tool-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  /* Tag selector */
+  .tag-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 2px;
+  }
+
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+    background: var(--bg);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .tag-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .tag-chip.selected-source { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .tag-chip.selected-primary { background: var(--purple-dim); border-color: var(--purple); color: #9a9aff; }
+  .tag-chip .count { font-size: 0.65rem; opacity: 0.6; }
+
+  /* Author chips */
+  .author-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+    background: var(--bg);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .author-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .author-chip.selected { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .author-chip .role-badge {
+    font-size: 0.6rem;
+    padding: 2px 6px;
+    border-radius: 100px;
+    background: var(--border);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .tag-search {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    padding: 8px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .tag-search:focus { border-color: var(--accent); }
+
+  .legend { display: flex; gap: 20px; margin-bottom: 14px; margin-top: 4px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-source { background: var(--accent); }
+  .dot-primary { background: var(--purple); }
+
+  .summary-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-size: 0.78rem;
+    line-height: 1.8;
+    margin-top: 14px;
+  }
+  .summary-box strong { color: var(--accent); font-weight: 500; }
+  .summary-box .primary-tag { color: #9a9aff; }
+
+  .log {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-size: 0.72rem;
+    line-height: 1.9;
+    max-height: 340px;
+    overflow-y: auto;
+    margin-top: 14px;
+    display: none;
+  }
+  .log-line { color: var(--muted); }
+  .log-line.ok { color: var(--success); }
+  .log-line.err { color: var(--danger); }
+  .log-line.info { color: var(--accent); }
+  .log-line.head { color: var(--text); font-family: 'Syne', sans-serif; font-size: 0.73rem; font-weight: 700; letter-spacing: 0.06em; margin-top: 6px; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(0,0,0,0.3);
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  .btn .spinner { border-color: rgba(0,0,0,0.3); border-top-color: #000; }
+
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    cursor: pointer;
+  }
+  .checkbox-row input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+  .checkbox-row span { font-size: 0.78rem; color: var(--text); }
+
+  .step { display: none; }
+  .step.active { display: block; }
+
+  .tag-count-badge {
+    background: var(--accent);
+    color: #000;
+    border-radius: 100px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 7px;
+    font-family: 'Syne', sans-serif;
+  }
+
+  .section-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    margin-top: 20px;
+  }
+
+  .select-all-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .select-all-row button {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    padding: 3px 10px;
+    border-radius: 100px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .select-all-row button:hover { border-color: var(--accent); color: var(--accent); }
+
+  .filter-section {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-top: 14px;
+  }
+  .filter-section .section-label { margin-top: 0; }
+
+  .radio-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .radio-row label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 0;
+    font-size: 0.78rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .radio-row input[type="radio"] { accent-color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Ghost Admin Tools</h1>
+  <p>// tag combiner + bulk author editor // client-side only</p>
+</header>
+
+<!-- STEP 1: Connect -->
+<div id="step-connect" class="step active">
+  <div class="card">
+    <div class="card-title">01 — Connect to Ghost</div>
+
+    <label>Ghost Site URL</label>
+    <input type="text" id="apiUrl" placeholder="https://yoursite.ghost.io" />
+    <div class="hint">No trailing slash. Include https://</div>
+
+    <label>Admin API Key</label>
+    <input type="password" id="apiKey" placeholder="id:secret (from Settings → Integrations)" />
+    <div class="hint">
+      Find it: Ghost Admin → Settings → Integrations → Add custom integration → Admin API Key.<br>
+      Format: <code style="color:var(--accent)">64char_id:64char_secret</code>
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+      <button class="btn" id="connectBtn" onclick="connect()">
+        <span class="spinner" id="connectSpinner"></span>
+        Connect
+      </button>
+    </div>
+
+    <div class="error-box" id="connectError"></div>
+  </div>
+</div>
+
+<!-- STEP 1.5: Tool picker -->
+<div id="step-pick" class="step">
+  <div class="tool-switcher">
+    <button class="tool-btn active" id="toolBtnTags" onclick="pickTool('tags')">Combine Tags</button>
+    <button class="tool-btn" id="toolBtnAuthors" onclick="pickTool('authors')">Bulk Authors</button>
+  </div>
+
+  <!-- ===== COMBINE TAGS ===== -->
+  <div id="toolTags">
+    <div class="card">
+      <div class="card-title">02 — Select Tags to Combine <span class="tag-count-badge" id="totalTagCount">0</span></div>
+
+      <div class="section-label">Search tags</div>
+      <input type="text" class="tag-search" id="tagSearch" placeholder="Filter tags..." oninput="filterTags()" />
+
+      <div class="section-label" style="margin-top:20px;">Source tags — will be merged INTO the primary tag</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot dot-source"></div> source (click to select)</div>
+        <div class="legend-item"><div class="legend-dot dot-primary"></div> primary (right-click to set)</div>
+      </div>
+      <div class="select-all-row">
+        <span style="font-size:0.7rem;color:var(--muted);">Source:</span>
+        <button onclick="selectAllFiltered()">select all visible</button>
+        <button onclick="clearSources()">clear</button>
+      </div>
+      <div class="tag-grid" id="tagGrid"></div>
+
+      <div class="divider"></div>
+
+      <div class="section-label">Primary (keep) tag</div>
+      <div id="primaryDisplay" style="font-size:0.82rem; color:var(--muted);">Right-click any tag above to set it as the primary tag.</div>
+
+      <div class="divider"></div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="deleteSourceTags" checked />
+        <span>Delete source tags after combining (removes them from Ghost entirely)</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="addAsPrimary" />
+        <span>Add primary tag to the <em>start</em> of the tag list (make it the primary tag on posts)</span>
+      </label>
+
+      <div class="summary-box" id="summaryBox" style="display:none;"></div>
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:20px;">
+        <button class="btn" id="runBtn" onclick="startCombine()" disabled>Run combine</button>
+        <button class="btn btn-ghost" onclick="resetToConnect()" style="margin-top:0;">← Reconnect</button>
+      </div>
+
+      <div class="error-box" id="configError"></div>
+    </div>
+  </div>
+
+  <!-- ===== BULK AUTHORS ===== -->
+  <div id="toolAuthors" style="display:none;">
+    <div class="card">
+      <div class="card-title">02 — Bulk Author Editor <span class="tag-count-badge" id="totalAuthorCount">0</span></div>
+
+      <div class="section-label">What do you want to do?</div>
+      <div class="radio-row">
+        <label><input type="radio" name="authorMode" value="replace" checked onchange="updateAuthorSummary()"> Replace author on all posts by a specific author</label>
+        <label><input type="radio" name="authorMode" value="add" onchange="updateAuthorSummary()"> Add an author to posts (by tag filter)</label>
+        <label><input type="radio" name="authorMode" value="remove" onchange="updateAuthorSummary()"> Remove an author from all their posts</label>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Replace mode -->
+      <div id="authorModeReplace">
+        <div class="section-label">Author to replace (from)</div>
+        <div class="tag-grid" id="authorGridFrom" style="max-height:180px;"></div>
+
+        <div class="section-label" style="margin-top:20px;">Replace with (to)</div>
+        <div class="tag-grid" id="authorGridTo" style="max-height:180px;"></div>
+
+        <div class="hint" style="margin-top:10px;">Left-click = select FROM author &nbsp;|&nbsp; Right-click = select TO author</div>
+      </div>
+
+      <!-- Add mode -->
+      <div id="authorModeAdd" style="display:none;">
+        <div class="section-label">Author to add</div>
+        <div class="tag-grid" id="authorGridAdd" style="max-height:180px;"></div>
+
+        <div class="section-label" style="margin-top:20px;">Filter: only posts with this tag (optional)</div>
+        <select id="authorAddTagFilter" onchange="updateAuthorSummary()">
+          <option value="">— all posts —</option>
+        </select>
+
+        <label class="checkbox-row" style="margin-top:14px;">
+          <input type="checkbox" id="authorAddAsPrimary" onchange="updateAuthorSummary()" />
+          <span>Add as primary author (insert at start of author list)</span>
+        </label>
+      </div>
+
+      <!-- Remove mode -->
+      <div id="authorModeRemove" style="display:none;">
+        <div class="section-label">Author to remove from all their posts</div>
+        <div class="tag-grid" id="authorGridRemove" style="max-height:180px;"></div>
+        <div class="hint" style="margin-top:8px;">This removes them as co-author. Posts where they are the <em>only</em> author will be skipped to avoid authorless posts.</div>
+      </div>
+
+      <div class="summary-box" id="authorSummaryBox" style="display:none;"></div>
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:20px;">
+        <button class="btn" id="runAuthorBtn" onclick="startAuthorBulk()" disabled>Run</button>
+        <button class="btn btn-ghost" onclick="resetToConnect()" style="margin-top:0;">← Reconnect</button>
+      </div>
+
+      <div class="error-box" id="authorConfigError"></div>
+    </div>
+  </div>
+</div>
+
+<!-- STEP 3: Progress -->
+<div id="step-progress" class="step">
+  <div class="card">
+    <div class="card-title" id="progressTitle">03 — Running</div>
+    <div style="font-size:0.8rem; color:var(--muted); margin-bottom:4px;" id="progressStatus">Starting...</div>
+    <div style="height:4px; background:var(--border); border-radius:2px; margin:12px 0; overflow:hidden;">
+      <div id="progressBar" style="height:100%; background:var(--accent); width:0%; transition:width 0.3s; border-radius:2px;"></div>
+    </div>
+    <div class="log" id="log"></div>
+    <div class="success-box" id="doneBox"></div>
+    <button class="btn btn-ghost" onclick="resetToPick()" style="margin-top:20px; display:none;" id="backBtn">← Back</button>
+  </div>
+</div>
+
+<script>
+// ===================== AUTH =====================
+function makeJWT(key) {
+  const [id, secret] = key.split(':');
+  if (!id || !secret) throw new Error('Invalid key format. Expected id:secret');
+  const header = btoa(JSON.stringify({alg:'HS256',typ:'JWT',kid:id}))
+    .replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+  const now = Math.floor(Date.now()/1000);
+  const payload = btoa(JSON.stringify({iat:now, exp:now+300, aud:'/admin/'}))
+    .replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+  const keyBytes = hexToBytes(secret);
+  return signHS256(`${header}.${payload}`, keyBytes).then(sig => `${header}.${payload}.${sig}`);
+}
+function hexToBytes(hex) {
+  const arr = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) arr[i/2] = parseInt(hex.substr(i,2),16);
+  return arr;
+}
+async function signHS256(data, keyBytes) {
+  const key = await crypto.subtle.importKey('raw', keyBytes, {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+  return btoa(String.fromCharCode(...new Uint8Array(sig)))
+    .replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+}
+
+// ===================== STATE =====================
+let state = {
+  url: '', apiKey: '',
+  tags: [],       // [{id, name, slug, count}]
+  authors: [],    // [{id, name, slug, email, roles}]
+  // tag tool
+  sources: new Set(), primary: null,
+  // author tool
+  authorFrom: null, authorTo: null,
+  authorAdd: null, authorRemove: null,
+};
+
+// ===================== CONNECT =====================
+async function connect() {
+  const url = document.getElementById('apiUrl').value.trim().replace(/\/$/, '');
+  const key = document.getElementById('apiKey').value.trim();
+  const errEl = document.getElementById('connectError');
+  errEl.style.display = 'none';
+
+  if (!url || !key) { showError(errEl, 'Both URL and API key are required.'); return; }
+  if (!key.includes(':')) { showError(errEl, 'API key must be in id:secret format.'); return; }
+
+  setLoading('connectBtn', 'connectSpinner', true);
+
+  try {
+    const jwt = await makeJWT(key);
+    const h = { Authorization: `Ghost ${jwt}`, 'Content-Type': 'application/json' };
+
+    // Fetch tags
+    let tags = [], page = 1;
+    while (true) {
+      const res = await fetch(`${url}/ghost/api/admin/tags/?limit=100&page=${page}&include=count.posts&order=count.posts+DESC`, { headers: h });
+      if (!res.ok) { const b = await res.json().catch(()=>({})); throw new Error(b?.errors?.[0]?.message || `HTTP ${res.status}`); }
+      const data = await res.json();
+      tags = tags.concat(data.tags);
+      if (data.tags.length < 100) break;
+      page++;
+    }
+
+    // Fetch users/authors
+    const jwt2 = await makeJWT(key);
+    const h2 = { Authorization: `Ghost ${jwt2}`, 'Content-Type': 'application/json' };
+    let authors = [], apage = 1;
+    while (true) {
+      const res = await fetch(`${url}/ghost/api/admin/users/?limit=100&page=${apage}`, { headers: h2 });
+      if (!res.ok) { const b = await res.json().catch(()=>({})); throw new Error(b?.errors?.[0]?.message || `HTTP ${res.status}`); }
+      const data = await res.json();
+      authors = authors.concat(data.users);
+      if (data.users.length < 100) break;
+      apage++;
+    }
+
+    state.url = url; state.apiKey = key;
+    state.tags = tags.map(t => ({id:t.id, name:t.name, slug:t.slug, count:t.count?.posts??0}));
+    state.authors = authors.map(u => ({id:u.id, name:u.name, slug:u.slug, email:u.email, role: u.roles?.[0]?.name ?? ''}));
+    state.sources = new Set(); state.primary = null;
+    state.authorFrom = null; state.authorTo = null; state.authorAdd = null; state.authorRemove = null;
+
+    document.getElementById('totalTagCount').textContent = tags.length;
+    document.getElementById('totalAuthorCount').textContent = authors.length;
+    buildTagGrid();
+    buildAuthorGrids();
+    populateTagFilterDropdown();
+    showStep('pick');
+
+  } catch (e) {
+    showError(errEl, e.message);
+  } finally {
+    setLoading('connectBtn', 'connectSpinner', false);
+  }
+}
+
+// ===================== TOOL PICKER =====================
+let activeTool = 'tags';
+function pickTool(tool) {
+  activeTool = tool;
+  document.getElementById('toolBtnTags').classList.toggle('active', tool === 'tags');
+  document.getElementById('toolBtnAuthors').classList.toggle('active', tool === 'authors');
+  document.getElementById('toolTags').style.display = tool === 'tags' ? 'block' : 'none';
+  document.getElementById('toolAuthors').style.display = tool === 'authors' ? 'block' : 'none';
+}
+
+// ===================== TAG GRID =====================
+function buildTagGrid() { renderTagGrid(state.tags); }
+
+function renderTagGrid(tags) {
+  const grid = document.getElementById('tagGrid');
+  grid.innerHTML = '';
+  tags.forEach(tag => {
+    const chip = document.createElement('div');
+    chip.className = 'tag-chip';
+    chip.dataset.slug = tag.slug;
+    chip.innerHTML = `${escHtml(tag.slug)} <span class="count">(${tag.count})</span>`;
+    chip.title = 'Left-click: toggle source | Right-click: set as primary';
+    if (state.sources.has(tag.slug)) chip.classList.add('selected-source');
+    if (state.primary?.slug === tag.slug) chip.classList.add('selected-primary');
+    chip.addEventListener('click', () => toggleSource(tag));
+    chip.addEventListener('contextmenu', e => { e.preventDefault(); setPrimary(tag); });
+    grid.appendChild(chip);
+  });
+}
+
+function filterTags() {
+  const q = document.getElementById('tagSearch').value.toLowerCase();
+  const filtered = q ? state.tags.filter(t => t.slug.toLowerCase().includes(q) || t.name.toLowerCase().includes(q)) : state.tags;
+  renderTagGrid(filtered);
+}
+
+function toggleSource(tag) {
+  if (state.primary?.slug === tag.slug) { state.primary = null; updatePrimaryDisplay(); }
+  state.sources.has(tag.slug) ? state.sources.delete(tag.slug) : state.sources.add(tag.slug);
+  filterTags(); updateSummary();
+}
+
+function setPrimary(tag) {
+  state.sources.delete(tag.slug);
+  state.primary = tag;
+  filterTags(); updatePrimaryDisplay(); updateSummary();
+}
+
+function updatePrimaryDisplay() {
+  const el = document.getElementById('primaryDisplay');
+  if (state.primary) {
+    el.innerHTML = `<span style="color:#9a9aff; font-weight:500;">${escHtml(state.primary.slug)}</span> <span style="color:var(--muted);font-size:0.72rem;">(${state.primary.count} posts)</span>`;
+  } else {
+    el.textContent = 'Right-click any tag above to set it as the primary tag.';
+  }
+}
+
+function selectAllFiltered() {
+  const q = document.getElementById('tagSearch').value.toLowerCase();
+  const filtered = q ? state.tags.filter(t => t.slug.toLowerCase().includes(q) || t.name.toLowerCase().includes(q)) : state.tags;
+  filtered.forEach(t => { if (state.primary?.slug !== t.slug) state.sources.add(t.slug); });
+  filterTags(); updateSummary();
+}
+function clearSources() { state.sources.clear(); filterTags(); updateSummary(); }
+
+function updateSummary() {
+  const box = document.getElementById('summaryBox');
+  const runBtn = document.getElementById('runBtn');
+  if (state.sources.size === 0 || !state.primary) { box.style.display='none'; runBtn.disabled=true; return; }
+  const del = document.getElementById('deleteSourceTags').checked;
+  const asp = document.getElementById('addAsPrimary').checked;
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div><strong>${state.sources.size}</strong> source tag${state.sources.size>1?'s':''}: ${[...state.sources].map(s=>`<span style="color:var(--accent)">${escHtml(s)}</span>`).join(', ')}</div>
+    <div style="margin-top:4px;">→ will be merged into: <span class="primary-tag">${escHtml(state.primary.slug)}</span></div>
+    <div style="margin-top:4px;color:var(--muted);font-size:0.72rem;">
+      ${del ? '⚠ Source tags will be deleted after merging.' : '• Source tags will be kept (just emptied).'}
+      ${asp ? '<br>• Primary tag will be inserted at start of each post\'s tag list.' : ''}
+    </div>`;
+  runBtn.disabled = false;
+}
+
+// ===================== AUTHOR GRIDS =====================
+function buildAuthorGrids() {
+  renderAuthorGrid('authorGridFrom', 'from');
+  renderAuthorGrid('authorGridTo', 'to');
+  renderAuthorGrid('authorGridAdd', 'add');
+  renderAuthorGrid('authorGridRemove', 'remove');
+}
+
+function renderAuthorGrid(gridId, role) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  state.authors.forEach(author => {
+    const chip = document.createElement('div');
+    chip.className = 'author-chip';
+    chip.innerHTML = `${escHtml(author.name)} <span class="role-badge">${escHtml(author.role)}</span>`;
+
+    const isSelected = (role === 'from' && state.authorFrom?.id === author.id)
+      || (role === 'to' && state.authorTo?.id === author.id)
+      || (role === 'add' && state.authorAdd?.id === author.id)
+      || (role === 'remove' && state.authorRemove?.id === author.id);
+
+    if (isSelected) chip.classList.add('selected');
+
+    chip.addEventListener('click', () => {
+      if (role === 'from') { state.authorFrom = author; }
+      else if (role === 'to') { state.authorTo = author; }
+      else if (role === 'add') { state.authorAdd = author; }
+      else if (role === 'remove') { state.authorRemove = author; }
+      renderAuthorGrid(gridId, role);
+      updateAuthorSummary();
+    });
+    grid.appendChild(chip);
+  });
+}
+
+function getAuthorMode() {
+  return document.querySelector('input[name="authorMode"]:checked')?.value ?? 'replace';
+}
+
+function showAuthorModePanel() {
+  const mode = getAuthorMode();
+  document.getElementById('authorModeReplace').style.display = mode === 'replace' ? 'block' : 'none';
+  document.getElementById('authorModeAdd').style.display = mode === 'add' ? 'block' : 'none';
+  document.getElementById('authorModeRemove').style.display = mode === 'remove' ? 'block' : 'none';
+}
+
+function populateTagFilterDropdown() {
+  const sel = document.getElementById('authorAddTagFilter');
+  sel.innerHTML = '<option value="">— all posts —</option>';
+  state.tags.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t.slug;
+    opt.textContent = `${t.slug} (${t.count})`;
+    sel.appendChild(opt);
+  });
+}
+
+function updateAuthorSummary() {
+  showAuthorModePanel();
+  const box = document.getElementById('authorSummaryBox');
+  const btn = document.getElementById('runAuthorBtn');
+  const mode = getAuthorMode();
+  let ready = false;
+  let html = '';
+
+  if (mode === 'replace') {
+    if (state.authorFrom && state.authorTo) {
+      if (state.authorFrom.id === state.authorTo.id) {
+        html = `<span style="color:var(--danger)">From and To cannot be the same author.</span>`;
+      } else {
+        html = `Replace <strong>${escHtml(state.authorFrom.name)}</strong> with <span style="color:#9a9aff">${escHtml(state.authorTo.name)}</span> on all posts where they appear as author.`;
+        ready = true;
+      }
+    } else {
+      html = `<span style="color:var(--muted)">Select a From author (left panel) and a To author (right panel).</span>`;
+    }
+  } else if (mode === 'add') {
+    if (state.authorAdd) {
+      const tagFilter = document.getElementById('authorAddTagFilter').value;
+      const asp = document.getElementById('authorAddAsPrimary').checked;
+      html = `Add <strong>${escHtml(state.authorAdd.name)}</strong> as ${asp ? 'primary (first)' : 'co-author'} on ${tagFilter ? `posts tagged <span style="color:var(--accent)">${escHtml(tagFilter)}</span>` : 'all posts'}.`;
+      ready = true;
+    } else {
+      html = `<span style="color:var(--muted)">Select an author to add.</span>`;
+    }
+  } else if (mode === 'remove') {
+    if (state.authorRemove) {
+      html = `Remove <strong>${escHtml(state.authorRemove.name)}</strong> from all posts where they appear as co-author. Posts where they are the only author will be skipped.`;
+      ready = true;
+    } else {
+      html = `<span style="color:var(--muted)">Select an author to remove.</span>`;
+    }
+  }
+
+  box.style.display = 'block';
+  box.innerHTML = html;
+  btn.disabled = !ready;
+}
+
+// ===================== COMBINE TAGS =====================
+async function startCombine() {
+  const errEl = document.getElementById('configError');
+  errEl.style.display = 'none';
+  if (state.sources.size === 0) { showError(errEl, 'Select at least one source tag.'); return; }
+  if (!state.primary) { showError(errEl, 'Right-click a tag to set the primary tag.'); return; }
+
+  const deleteAfter = document.getElementById('deleteSourceTags').checked;
+  const addAsPrimary = document.getElementById('addAsPrimary').checked;
+
+  document.getElementById('progressTitle').textContent = '03 — Combining Tags';
+  showStep('progress');
+  const { logLine, setStatus, setProgress } = makeLogger();
+
+  try {
+    const sourceSlugs = [...state.sources];
+    const sourceTags = sourceSlugs.map(s => state.tags.find(t => t.slug === s)).filter(Boolean);
+
+    logLine('COMBINE TAGS', 'head');
+    logLine(`Primary: ${state.primary.slug}`);
+    logLine(`Sources: ${sourceTags.map(t=>t.slug).join(', ')}`);
+    logLine('');
+
+    let postsMap = {};
+    setStatus('Fetching posts with source tags...');
+    logLine('Fetching posts...', 'info');
+
+    for (const tag of sourceTags) {
+      logLine(`  Fetching posts tagged "${tag.slug}"...`);
+      let page = 1;
+      while (true) {
+        const jwt = await makeJWT(state.apiKey);
+        const res = await fetch(
+          `${state.url}/ghost/api/admin/posts/?limit=100&page=${page}&filter=tag:${encodeURIComponent(tag.slug)}&include=tags`,
+          { headers: { Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' } }
+        );
+        if (!res.ok) throw new Error(`Failed to fetch posts for tag "${tag.slug}": HTTP ${res.status}`);
+        const data = await res.json();
+        data.posts.forEach(p => { postsMap[p.id] = p; });
+        if (data.posts.length < 100) break;
+        page++;
+      }
+      logLine(`    → ${Object.values(postsMap).filter(p=>p.tags.some(t=>t.slug===tag.slug)).length} posts`);
+    }
+
+    const postList = Object.values(postsMap);
+    logLine(`Total unique posts to update: ${postList.length}`, 'info');
+    logLine('');
+
+    if (postList.length === 0) { logLine('No posts found. Nothing to do.', 'ok'); finishRun(0,0); return; }
+
+    logLine('Updating posts...', 'head');
+    let updated=0, errors=0;
+
+    for (const post of postList) {
+      const jwt = await makeJWT(state.apiKey);
+      let newTags = post.tags.filter(t => !sourceSlugs.includes(t.slug));
+      const alreadyHasPrimary = newTags.some(t => t.id === state.primary.id);
+      if (!alreadyHasPrimary) {
+        newTags = addAsPrimary ? [{ id:state.primary.id }, ...newTags] : [...newTags, { id:state.primary.id }];
+      } else if (addAsPrimary) {
+        newTags = [{ id:state.primary.id }, ...newTags.filter(t=>t.id!==state.primary.id)];
+      }
+      const res = await fetch(`${state.url}/ghost/api/admin/posts/${post.id}/`, {
+        method: 'PUT',
+        headers: { Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' },
+        body: JSON.stringify({ posts:[{ tags:newTags.map(t=>({id:t.id})), updated_at:post.updated_at }] })
+      });
+      if (res.ok) { updated++; logLine(`  ✓ ${post.title}`, 'ok'); }
+      else { errors++; const e=await res.json().catch(()=>{}); logLine(`  ✗ ${post.title}: ${e?.errors?.[0]?.message??`HTTP ${res.status}`}`, 'err'); }
+      setProgress(10 + (updated+errors)/postList.length*(deleteAfter?75:90));
+      setStatus(`Updating ${updated+errors} / ${postList.length} posts...`);
+      await sleep(150);
+    }
+
+    logLine(''); logLine(`Posts updated: ${updated}, Errors: ${errors}`, updated>0?'ok':'err');
+
+    if (deleteAfter) {
+      logLine(''); logLine('Deleting source tags...', 'head'); setStatus('Deleting source tags...');
+      for (const tag of sourceTags) {
+        const jwt = await makeJWT(state.apiKey);
+        const res = await fetch(`${state.url}/ghost/api/admin/tags/${tag.id}/`, {
+          method:'DELETE', headers:{ Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' }
+        });
+        if (res.ok || res.status===204) logLine(`  ✓ Deleted tag "${tag.slug}"`, 'ok');
+        else logLine(`  ✗ Could not delete "${tag.slug}": HTTP ${res.status}`, 'err');
+        await sleep(100);
+      }
+    }
+
+    finishRun(updated, errors);
+  } catch(e) {
+    logLine(`Fatal error: ${e.message}`, 'err');
+    setStatus('Error — see log above.');
+    document.getElementById('backBtn').style.display = 'inline-flex';
+  }
+}
+
+// ===================== BULK AUTHORS =====================
+async function startAuthorBulk() {
+  const errEl = document.getElementById('authorConfigError');
+  errEl.style.display = 'none';
+  const mode = getAuthorMode();
+
+  document.getElementById('progressTitle').textContent = '03 — Updating Authors';
+  showStep('progress');
+  const { logLine, setStatus, setProgress } = makeLogger();
+
+  try {
+    if (mode === 'replace') await runAuthorReplace(logLine, setStatus, setProgress);
+    else if (mode === 'add') await runAuthorAdd(logLine, setStatus, setProgress);
+    else if (mode === 'remove') await runAuthorRemove(logLine, setStatus, setProgress);
+  } catch(e) {
+    logLine(`Fatal error: ${e.message}`, 'err');
+    setStatus('Error — see log above.');
+    document.getElementById('backBtn').style.display = 'inline-flex';
+  }
+}
+
+async function fetchAllPosts(filter) {
+  let posts = [], page = 1;
+  while (true) {
+    const jwt = await makeJWT(state.apiKey);
+    const url = `${state.url}/ghost/api/admin/posts/?limit=100&page=${page}&include=authors${filter ? `&filter=${encodeURIComponent(filter)}` : ''}`;
+    const res = await fetch(url, { headers:{ Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' } });
+    if (!res.ok) throw new Error(`Failed to fetch posts: HTTP ${res.status}`);
+    const data = await res.json();
+    posts = posts.concat(data.posts);
+    if (data.posts.length < 100) break;
+    page++;
+  }
+  return posts;
+}
+
+async function updatePostAuthors(post, newAuthors, logLine) {
+  const jwt = await makeJWT(state.apiKey);
+  const res = await fetch(`${state.url}/ghost/api/admin/posts/${post.id}/`, {
+    method: 'PUT',
+    headers: { Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' },
+    body: JSON.stringify({ posts:[{ authors: newAuthors.map(a=>({id:a.id})), updated_at: post.updated_at }] })
+  });
+  if (res.ok) { logLine(`  ✓ ${post.title}`, 'ok'); return true; }
+  else { const e=await res.json().catch(()=>{}); logLine(`  ✗ ${post.title}: ${e?.errors?.[0]?.message??`HTTP ${res.status}`}`, 'err'); return false; }
+}
+
+async function runAuthorReplace(logLine, setStatus, setProgress) {
+  const from = state.authorFrom, to = state.authorTo;
+  logLine('REPLACE AUTHOR', 'head');
+  logLine(`From: ${from.name} (${from.slug})`);
+  logLine(`To: ${to.name} (${to.slug})`);
+  logLine('');
+
+  setStatus(`Fetching posts by ${from.name}...`);
+  logLine('Fetching posts...', 'info');
+  const posts = await fetchAllPosts(`author:${from.slug}`);
+  logLine(`Found ${posts.length} posts`, 'info');
+  logLine('');
+
+  if (posts.length === 0) { logLine('No posts found. Nothing to do.', 'ok'); finishRun(0,0); return; }
+
+  logLine('Updating posts...', 'head');
+  let updated=0, errors=0;
+  for (const post of posts) {
+    // Replace from with to, keep other authors
+    const newAuthors = post.authors.map(a => a.id === from.id ? { id: to.id } : { id: a.id });
+    // If from wasn't in the list (shouldn't happen but guard), skip
+    if (!post.authors.some(a => a.id === from.id)) { logLine(`  — skipped (author not on post): ${post.title}`); continue; }
+    const ok = await updatePostAuthors(post, newAuthors, logLine);
+    ok ? updated++ : errors++;
+    setProgress(10 + (updated+errors)/posts.length*90);
+    setStatus(`Updating ${updated+errors} / ${posts.length} posts...`);
+    await sleep(150);
+  }
+  logLine(''); logLine(`Posts updated: ${updated}, Errors: ${errors}`, updated>0?'ok':'err');
+  finishRun(updated, errors);
+}
+
+async function runAuthorAdd(logLine, setStatus, setProgress) {
+  const author = state.authorAdd;
+  const tagFilter = document.getElementById('authorAddTagFilter').value;
+  const asPrimary = document.getElementById('authorAddAsPrimary').checked;
+
+  logLine('ADD AUTHOR', 'head');
+  logLine(`Author: ${author.name} (${author.slug})`);
+  logLine(`Filter: ${tagFilter ? `tag:${tagFilter}` : 'all posts'}`);
+  logLine(`Position: ${asPrimary ? 'primary (first)' : 'co-author (last)'}`);
+  logLine('');
+
+  setStatus('Fetching posts...');
+  logLine('Fetching posts...', 'info');
+  const posts = await fetchAllPosts(tagFilter ? `tag:${tagFilter}` : null);
+  logLine(`Found ${posts.length} posts`, 'info');
+  logLine('');
+
+  if (posts.length === 0) { logLine('No posts found. Nothing to do.', 'ok'); finishRun(0,0); return; }
+
+  logLine('Updating posts...', 'head');
+  let updated=0, errors=0, skipped=0;
+  for (const post of posts) {
+    // Skip if already has this author
+    if (post.authors.some(a => a.id === author.id)) {
+      logLine(`  — already has author, skipped: ${post.title}`);
+      skipped++; continue;
+    }
+    const existing = post.authors.map(a=>({id:a.id}));
+    const newAuthors = asPrimary ? [{ id:author.id }, ...existing] : [...existing, { id:author.id }];
+    const ok = await updatePostAuthors(post, newAuthors, logLine);
+    ok ? updated++ : errors++;
+    setProgress(10 + (updated+errors+skipped)/posts.length*90);
+    setStatus(`Updating ${updated+errors} / ${posts.length - skipped} posts...`);
+    await sleep(150);
+  }
+  logLine(''); logLine(`Posts updated: ${updated}, Skipped (already had author): ${skipped}, Errors: ${errors}`, updated>0?'ok':'err');
+  finishRun(updated, errors);
+}
+
+async function runAuthorRemove(logLine, setStatus, setProgress) {
+  const author = state.authorRemove;
+
+  logLine('REMOVE AUTHOR', 'head');
+  logLine(`Author: ${author.name} (${author.slug})`);
+  logLine('');
+
+  setStatus(`Fetching posts by ${author.name}...`);
+  logLine('Fetching posts...', 'info');
+  const posts = await fetchAllPosts(`author:${author.slug}`);
+  logLine(`Found ${posts.length} posts`, 'info');
+  logLine('');
+
+  if (posts.length === 0) { logLine('No posts found. Nothing to do.', 'ok'); finishRun(0,0); return; }
+
+  logLine('Updating posts...', 'head');
+  let updated=0, errors=0, skipped=0;
+  for (const post of posts) {
+    const newAuthors = post.authors.filter(a => a.id !== author.id);
+    if (newAuthors.length === 0) {
+      logLine(`  — only author, skipped: ${post.title}`);
+      skipped++; continue;
+    }
+    const ok = await updatePostAuthors(post, newAuthors, logLine);
+    ok ? updated++ : errors++;
+    setProgress(10 + (updated+errors+skipped)/posts.length*90);
+    setStatus(`Updating ${updated+errors} / ${posts.length - skipped} posts...`);
+    await sleep(150);
+  }
+  logLine(''); logLine(`Posts updated: ${updated}, Skipped (only author): ${skipped}, Errors: ${errors}`, updated>0?'ok':'err');
+  finishRun(updated, errors);
+}
+
+// ===================== HELPERS =====================
+function makeLogger() {
+  const log = document.getElementById('log');
+  log.style.display = 'block';
+  function logLine(msg, cls='') {
+    const div = document.createElement('div');
+    div.className = `log-line ${cls}`;
+    div.textContent = msg;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+  function setStatus(msg) { document.getElementById('progressStatus').textContent = msg; }
+  function setProgress(pct) { document.getElementById('progressBar').style.width = `${pct}%`; }
+  return { logLine, setStatus, setProgress };
+}
+
+function finishRun(updated, errors) {
+  document.getElementById('progressBar').style.width = '100%';
+  document.getElementById('progressStatus').textContent = 'Done!';
+  const box = document.getElementById('doneBox');
+  box.style.display = 'block';
+  box.textContent = errors
+    ? `Finished with ${errors} error(s). ${updated} posts updated successfully.`
+    : `Done! ${updated} post${updated!==1?'s':''} updated.`;
+  document.getElementById('backBtn').style.display = 'inline-flex';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function showError(el, msg) { el.textContent = msg; el.style.display = 'block'; }
+
+function setLoading(btnId, spinnerId, loading) {
+  document.getElementById(btnId).disabled = loading;
+  document.getElementById(spinnerId).style.display = loading ? 'inline-block' : 'none';
+}
+
+function showStep(name) {
+  document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+  document.getElementById(`step-${name}`).classList.add('active');
+}
+
+function resetToConnect() {
+  state = { url:'', apiKey:'', tags:[], authors:[], sources:new Set(), primary:null, authorFrom:null, authorTo:null, authorAdd:null, authorRemove:null };
+  showStep('connect');
+}
+
+function resetToPick() {
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('doneBox').style.display = 'none';
+  document.getElementById('backBtn').style.display = 'none';
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('progressStatus').textContent = 'Starting...';
+  showStep('pick');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('deleteSourceTags').addEventListener('change', updateSummary);
+  document.getElementById('addAsPrimary').addEventListener('change', updateSummary);
+  document.querySelectorAll('input[name="authorMode"]').forEach(r => r.addEventListener('change', updateAuthorSummary));
+  showAuthorModePanel();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('step-connect').classList.contains('active')) connect();
+});
+</script>
+</body>
+</html>
