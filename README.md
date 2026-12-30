@@ -42,6 +42,8 @@ Then open <http://localhost:4321>.
 
 ## Ghost Admin Tools
 
+Tools in this folder are just GUIs of [gctools](https://github.com/TryGhost/gctools), a CLI provided by Ghost.
+
 Folder: [`gctools/`](gctools/)
 
 A single web page that talks to Ghost directly from your browser.
