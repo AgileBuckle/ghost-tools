@@ -93,11 +93,12 @@ Then open <http://localhost:4322>.
 
 Folder: [`social-image-maker/`](social-image-maker/)
 
-A static web page. Paste a link to a post, pick one of its images, and download it with the title on top.
+A static web page. Paste a link to a post, pick any of its images, and save it with the title on top. Works on phones too.
 
 - Works with published posts and with preview links to drafts
 - Uses the font the blog's theme gives its post titles. You can also use a Google font or a font file.
-- Fills in the title and a photo credit from the image's caption. The tag, summary, author and site name can be switched on.
+- Fills in the title. The tag, summary, author and site name can be switched on.
+- Adds a credit to Unsplash photos only. It comes from the caption or, failing that, from the name Unsplash gives its downloads, so check the photographer's name in that case. Other images get no credit unless you type one.
 - Story, portrait, square, link preview, wide, Pinterest and custom sizes, as PNG or JPEG
 - Adjustable text size, weight, spacing, position, colors and shading. Drag the photo to move it.
 
@@ -113,7 +114,26 @@ Then open <http://localhost:4323>.
 
 **Putting it on a website**
 
-Upload `index.html`; it is the whole tool. Ghost only lets pages on `localhost`, or on the blog's own address, read its posts, so on any other site pasting a link will usually be refused. Use one of these instead:
+Upload `index.html`; it is the whole tool. Ghost only lets pages on `localhost`, or on the blog's own address, read its posts, so where you put it matters.
+
+**Best: on your blog's own address.** Pasting links then works everywhere, phones included. If you host Ghost yourself behind [Caddy](https://caddyserver.com), copy `index.html` to a folder on the server that Caddy can read and change your site's block to:
+
+```caddyfile
+blog.example.com {
+	redir /social-images /social-images/
+	handle_path /social-images/* {
+		root * /srv/social-image-maker
+		file_server
+	}
+	handle {
+		# your existing lines for Ghost go here, such as reverse_proxy
+	}
+}
+```
+
+Then open `https://blog.example.com/social-images/`. Anyone with that address can open the tool, but it gives them no access to your blog.
+
+**Anywhere else,** pasting a link will usually be refused. Use one of these instead:
 
 - **The bookmark.** Open "If a post won't load from its link" on the page and drag the button to your bookmarks bar. Click it while viewing a post or preview, and the tool opens with that post loaded.
 - **A relay.** You can enter the address of a CORS proxy. Whoever runs it can see the links you load, including preview links to drafts.

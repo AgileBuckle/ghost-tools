@@ -44,9 +44,9 @@ summary{cursor:pointer;font-size:14px;color:var(--muted)}
 details>:not(summary){margin-top:12px}
 ol{padding-left:20px;font-size:14px}
 ol li{margin-bottom:10px}
-.editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px;align-items:start}
+.editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(460px,42%));gap:24px;align-items:start}
 .stage{position:sticky;top:20px;order:2}
-.stage canvas{display:block;margin:0 auto 12px;max-width:100%;max-height:calc(100vh - 210px);cursor:grab;touch-action:none;background:var(--raised)}
+.stage canvas{display:block;margin:0 auto 12px;max-width:100%;max-height:max(150px,calc(100vh - 190px));cursor:grab;touch-action:none;background:var(--raised)}
 .stage canvas:active{cursor:grabbing}
 .stage .row{justify-content:center}
 .stage .hint{text-align:center;margin:0 auto 12px}
@@ -63,13 +63,33 @@ ol li{margin-bottom:10px}
 .seg button:last-child{border-radius:0 var(--radius) var(--radius) 0}
 .seg button[aria-pressed=true]{background:var(--accent-dim);color:var(--accent)}
 #probe{position:absolute;left:-5000px;top:0;width:1280px;height:900px;border:0;visibility:hidden}
-@media (max-width:860px){
-main{padding:16px 16px 60px}
-.editor{grid-template-columns:minmax(0,1fr)}
-.stage{order:0;position:static}
-.stage canvas{max-height:60vh}
+@media (pointer:coarse){
+input,select,textarea{font-size:16px!important}   /* iPhones zoom the page on anything smaller */
+input[type=range]{height:36px}
+input[type=checkbox]{width:20px;height:20px}
+.tick,.link,summary{min-height:40px;align-items:center}
+summary{line-height:40px}
 }
-@media (max-width:420px){.pair{grid-template-columns:1fr}}
+@media (max-width:640px),(max-width:860px) and (orientation:portrait){
+header{padding:12px 16px}
+main{padding:16px max(16px,env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{padding:16px;margin-bottom:16px}
+#loadForm .btn{flex:1}
+#loadForm input{flex-basis:100%}
+.editor{grid-template-columns:minmax(0,1fr);gap:16px}
+/* The preview stays in view while the controls scroll under it */
+.stage{order:0;top:0;z-index:2;background:var(--bg);margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.stage canvas{max-height:38vh;max-height:38svh;margin-bottom:10px}
+.stage .hint{display:none}
+.stage .row{gap:8px;flex-wrap:nowrap}
+.stage .btn{padding:8px 12px}
+.stage .note{margin-top:10px}
+/* The keyboard needs that room while typing */
+body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[type=number]:focus) .stage{position:static}
+.thumbs{display:flex;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px 6px}
+.thumbs button{flex:0 0 88px;height:88px}
+}
+@media (max-width:380px){.pair{grid-template-columns:minmax(0,1fr)}.stage .row{gap:6px}.stage .btn{padding:8px 9px}}
 </style>
 </head>
 <body>
@@ -93,7 +113,8 @@ main{padding:16px 16px 60px}
       <ol>
         <li>Drag this to your bookmarks bar: <a class="btn" id="bookmark" href="#">Make social image</a><br>
           <button class="link" type="button" id="copyBookmark">Or copy its address</button> <span class="hint">to paste into a new bookmark.</span></li>
-        <li>Open the post or preview and click the bookmark. This page opens with the post loaded.</li>
+        <li>On a phone, copy the address, bookmark any page, then edit that bookmark and paste the address over its own.</li>
+        <li>Open the post or preview and choose the bookmark. This page opens with the post loaded.</li>
         <li>Keep the post's tab open while you work.</li>
       </ol>
     </div>
@@ -112,7 +133,8 @@ main{padding:16px 16px 60px}
     <p class="hint" id="dragHint">Drag the photo to move it.</p>
     <div class="row">
       <button class="btn main" id="download">Download</button>
-      <button class="btn" id="copy">Copy image</button>
+      <button class="btn" id="share" hidden>Share</button>
+      <button class="btn" id="copy">Copy</button>
       <select id="format" aria-label="File type" style="width:auto"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
     </div>
     <p id="saveStatus" class="note" role="status" hidden></p>
@@ -357,28 +379,39 @@ function parsePost(html, url) {
   const metaImages = [ldImage, meta('og:image'), meta('twitter:image')].map(u => u && abs(u, base)).filter(Boolean);
   const metaKeys = new Set(metaImages.map(imageKey));
   const images = new Map();
-  const add = (sources, caption, alt) => {
+  const add = (sources, caption = '', alt = '', by = '') => {
     sources = [...new Set(sources.filter(Boolean))];
     if (!sources.length) return;
     const key = imageKey(sources[0]);
     const old = images.get(key);
-    if (old) { old.caption ||= caption; old.alt ||= alt; return; }
-    images.set(key, {thumb: sources[0], sources: [...new Set([largeUnsplash(original(sources[0])), ...sources.slice(1), sources[0]])], caption, alt});
+    if (old) { old.caption ||= caption; old.alt ||= alt; old.by ||= by; old.sources = [...new Set([...old.sources, ...sources])]; return; }
+    images.set(key, {thumb: sources[0], sources: [...new Set([largeUnsplash(original(sources[0])), ...sources.slice(1), sources[0]])], caption, alt, by});
   };
-  const SKIP = 'nav,footer,aside,.kg-bookmark-card,.gh-feed,.post-card,.gh-card,.kg-signup-card,.kg-audio-card,.kg-video-card,noscript,[class*=author],[class*=avatar],[class*=byline],[class*=logo],[class*=related],[class*=comments]';
+  // Page furniture around the post. Only looked for inside the post: themes put words like "logo" on the whole page's body tag.
+  const SKIP = 'nav,footer,aside,.gh-feed,.post-card,.gh-card,[class*=author],[class*=avatar],[class*=byline],[class*=logo],[class*=related],[class*=comments]';
+  const LINKED = '.kg-bookmark-card,noscript';     // pictures that belong to other sites, and lazy-load copies
+  const inPost = el => {
+    if (el.closest(LINKED)) return false;
+    if (body?.contains(el)) return true;           // everything the writer put in the post counts
+    const hit = root.contains(el) && el.closest(SKIP);
+    return root.contains(el) && !(hit && hit !== root && root.contains(hit));
+  };
+  if (ldImage) add([abs(ldImage, base)]);          // the feature image, even if the theme doesn't show it
   for (const img of doc.querySelectorAll('img')) {
     const at = n => img.getAttribute(n);
     const src = abs(at('data-src') || at('src') || '', base) || widest(at('srcset') || at('data-srcset'), base);
-    if (!src || (!metaKeys.has(imageKey(src)) && (!root.contains(img) || img.closest(SKIP)))) continue;
+    if (!src || (!metaKeys.has(imageKey(src)) && !inPost(img))) continue;
     if (/^data:/.test(src) && src.length < 2000) continue;   // lazy-load placeholder
     if (+at('width') && +at('width') < 100) continue;
-    add([src, widest(at('srcset') || at('data-srcset'), base)], clean(img.closest('figure')?.querySelector('figcaption')?.textContent), clean(at('alt')));
+    const figure = img.closest('figure');
+    add([src, widest(at('srcset') || at('data-srcset'), base)], clean(figure?.querySelector('figcaption')?.textContent), clean(at('alt')),
+      clean(figure?.querySelector('figcaption a[href*="unsplash.com/@"]')?.textContent));
   }
   for (const el of root.querySelectorAll('[style*="background-image"]')) {
     const m = /background-image\s*:\s*url\(\s*(['"]?)(.*?)\1\s*\)/i.exec(el.getAttribute('style'));
-    if (m && !el.closest(SKIP)) add([abs(m[2], base)], '', '');
+    if (m && inPost(el)) add([abs(m[2], base)]);
   }
-  metaImages.forEach(u => add([u], '', ''));
+  if (!images.size) metaImages.forEach(u => add([u]));
 
   const author = clean([].concat(ld.author || []).map(a => a.name).filter(Boolean).join(', '));
   const site = meta('og:site_name') || clean(ld.publisher?.name) || new URL(url).hostname;
@@ -554,22 +587,43 @@ $('fontFile').addEventListener('change', async e => {
 
 /* ---------- Picking an image ---------- */
 let photo = null, pan = {x: .5, y: .5}, picked = null, imageJob = 0;
-const CREDIT = /©|\b(photo\w*|image|picture|illustration|artwork|graphic|credits?|courtesy|source|unsplash|pexels|pixabay|getty|flickr|shutterstock)\b/i;
+// Only Unsplash photos get a credit. Anything else is taken to be the writer's own.
+function unsplashCredit({url = '', caption = '', by = '', name = ''}) {
+  const written = /\b(?:photo|image|picture|illustration)\s+by\s+.+?(?:\/|\bon\b|\bfrom\b|\bvia\b)\s*unsplash\b/i.exec(caption);
+  if (written) return written[0];
+  // Files downloaded from Unsplash are named first-last-<11 character id>-unsplash.jpg
+  const file = /([^\/]+?)-[\w-]{11}-unsplash(?:-\d+)?(?:[ _(][^\/]*)?\.\w+$/i.exec(name || decodeURI(url.replace(/[?#].*$/, '')));
+  if (!by && file) by = file[1].replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, c => c.toUpperCase());
+  if (by) return `Photo by ${by} / Unsplash`;
+  return /^https?:\/\/(images|plus)\.unsplash\.com\//.test(url) ? 'Photo from Unsplash' : '';
+}
 
 async function decode(blob) {
   const src = URL.createObjectURL(blob);
   const img = new Image();
   img.src = src;
-  try { await img.decode(); if (!img.naturalWidth) throw 0; return img; }
-  catch { URL.revokeObjectURL(src); throw new Error('This browser cannot open that image type.'); }
+  try {
+    await img.decode();
+    let w = img.naturalWidth, h = img.naturalHeight;
+    if (!w) throw 0;
+    // Camera originals are far bigger than any social image and make phones crawl
+    const k = Math.min(1, 4000 / Math.max(w, h));
+    w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, w, h);
+    return c;
+  } catch { throw new Error('This browser cannot open that image type.'); }
+  finally { URL.revokeObjectURL(src); }
 }
-function usePhoto(img, caption) {
-  if (photo) URL.revokeObjectURL(photo.src);
+function usePhoto(img, credit = '', caption = '') {
   photo = img; pan = {x: .5, y: .5};
-  $('useCaption').hidden = !caption || CREDIT.test(caption);
+  $('useCaption').hidden = !caption || !!credit;
   $('useCaption').onclick = () => { change('credit', caption); change('showCredit', true); };
   $('dragHint').hidden = !img;
-  set({zoom: 100, credit: CREDIT.test(caption) ? caption : ''});
+  set({zoom: 100, credit});
 }
 function markPicked(button) {
   picked = button;
@@ -584,13 +638,13 @@ async function pickImage(image, button) {
     try {
       const img = await decode((await read(url)).blob);
       if (job !== imageJob) return;
-      usePhoto(img, image.caption);
+      usePhoto(img, unsplashCredit({...image, url: image.sources[0]}), image.caption);
       note($('imageStatus'), '');
       return;
     } catch (e) { error = e; }
     if (job !== imageJob) return;
   }
-  usePhoto(null, '');
+  usePhoto(null);
   note($('imageStatus'), (error instanceof TypeError ? 'The site hosting this image won\'t let this page use it.' : error.message) + ' You can save the image from your post and upload it here.', true);
 }
 $('uploadBtn').addEventListener('click', () => $('upload').click());
@@ -601,10 +655,10 @@ $('upload').addEventListener('change', async e => {
   try {
     const img = await decode(file);
     if (job !== imageJob) return;
-    markPicked(null); usePhoto(img, ''); note($('imageStatus'), '');
+    markPicked(null); usePhoto(img, unsplashCredit({name: file.name})); note($('imageStatus'), '');
   } catch (err) { note($('imageStatus'), err.message, true); }
 });
-$('plainBtn').addEventListener('click', () => { ++imageJob; markPicked(null); usePhoto(null, ''); note($('imageStatus'), ''); });
+$('plainBtn').addEventListener('click', () => { ++imageJob; markPicked(null); usePhoto(null); note($('imageStatus'), ''); });
 
 /* ---------- Loading a post ---------- */
 let postJob = 0, direction = 'ltr';
@@ -625,7 +679,10 @@ async function openPost(html, url, job) {
     const button = document.createElement('button'), img = new Image();
     button.type = 'button';
     button.setAttribute('aria-label', 'Image ' + (i + 1) + (im.alt || im.caption ? ': ' + (im.alt || im.caption) : ''));
-    img.alt = ''; img.referrerPolicy = 'no-referrer'; img.src = im.thumb;
+    img.alt = ''; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy';
+    // Ghost keeps small copies of uploaded images; fall back to the full one
+    img.onerror = () => { img.onerror = null; img.src = im.thumb; };
+    img.src = original(im.thumb).replace(/\/content\/images\/(?=\d{4}\/)/, '/content/images/size/w600/').replace(/^(https:\/\/images\.unsplash\.com\/.*[?&]w=)\d+/, '$1300');
     button.append(img);
     button.addEventListener('click', () => pickImage(im, button));
     return button;
@@ -639,8 +696,9 @@ async function openPost(html, url, job) {
   note($('fontStatus'), missing ? `The theme asks for ${t.name}, but no font file for it ${failed.length ? 'could be read' : 'was found in the theme'}. It will only look right if ${t.name} is installed on this computer. You can also add it below.` : '');
   $('editor').hidden = false;
   note($('status'), '');
+  if (matchMedia('(max-width:640px)').matches) $('editor').scrollIntoView();
   if (post.images.length) pickImage(post.images[0], $('thumbs').children[0]);
-  else { ++imageJob; usePhoto(null, ''); note($('imageStatus'), 'This post has no images. Upload one or use a plain background.'); }
+  else { ++imageJob; usePhoto(null); note($('imageStatus'), 'This post has no images. Upload one or use a plain background.'); }
 }
 
 async function loadLink() {
@@ -748,8 +806,8 @@ function wrap(text, style, max) {
   return {lines, fits};
 }
 function photoBox(W, H) {
-  const k = Math.max(W / photo.naturalWidth, H / photo.naturalHeight) * S.zoom / 100;
-  const w = photo.naturalWidth * k, h = photo.naturalHeight * k;
+  const k = Math.max(W / photo.width, H / photo.height) * S.zoom / 100;
+  const w = photo.width * k, h = photo.height * k;
   return {w, h, x: (W - w) * pan.x, y: (H - h) * pan.y};
 }
 
@@ -881,13 +939,16 @@ async function picture(type) {
   await redraw();
   return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The image could not be made.')), type, .92));
 }
+function fileName() {
+  const slug = S.title.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'social-image';
+  return `${slug}-${canvas.width}x${canvas.height}.${S.format === 'jpeg' ? 'jpg' : 'png'}`;
+}
 $('download').addEventListener('click', async () => {
   try {
     const blob = await picture('image/' + S.format);
     const a = document.createElement('a');
-    const slug = S.title.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'social-image';
     a.href = URL.createObjectURL(blob);
-    a.download = `${slug}-${canvas.width}x${canvas.height}.${S.format === 'jpeg' ? 'jpg' : 'png'}`;
+    a.download = fileName();
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     note($('saveStatus'), '');
@@ -898,6 +959,16 @@ $('copy').addEventListener('click', async () => {
     await navigator.clipboard.write([new ClipboardItem({'image/png': picture('image/png')})]);   // Safari needs the promise itself
     note($('saveStatus'), 'Copied.');
   } catch { note($('saveStatus'), 'This browser wouldn\'t copy the image. Use Download instead.', true); }
+});
+
+// On phones this opens the share sheet, which can save to Photos or go straight to an app
+try { $('share').hidden = !navigator.canShare?.({files: [new File(['x'], 'x.png', {type: 'image/png'})]}); } catch { /* not offered */ }
+$('share').addEventListener('click', async () => {
+  try {
+    const type = 'image/' + S.format;
+    await navigator.share({files: [new File([await picture(type)], fileName(), {type})]});
+    note($('saveStatus'), '');
+  } catch (e) { if (e.name !== 'AbortError') note($('saveStatus'), 'This browser wouldn\'t share the image. Use Download instead.', true); }
 });
 
 /* ---------- Start ---------- */
