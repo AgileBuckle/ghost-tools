@@ -235,7 +235,11 @@ body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[typ
         <div><label class="label" for="bg">Background</label><input type="color" id="bg"></div>
       </div>
       <p class="hint" style="margin-top:12px">Your size, layout and color choices are remembered in this browser.</p>
-      <button class="link" type="button" id="reset">Reset them</button>
+    </section>
+
+    <section class="card">
+      <button class="btn" type="button" id="reset">Reset to defaults</button>
+      <p class="hint" style="margin-top:8px">Keeps the loaded post. Its original words, first image and fonts come back, and every other choice is reset.</p>
     </section>
   </div>
 </div>
@@ -247,10 +251,10 @@ const note = (el, text, bad) => { el.textContent = text || ''; el.hidden = !text
 
 /* ---------- Settings ---------- */
 // Remembered between visits. Everything tied to one post lives in `post` or its fields instead.
-const DEFAULTS = {size: '1080x1920', cw: 1080, ch: 1080, format: 'png', mono: false, titleSize: 8.4, textSize: 100, leading: 1.25,
+const DEFAULTS = {size: '1080x1920', cw: 1080, ch: 1080, format: 'png', mono: false, titleSize: 8.4, textSize: 100, leading: 1.45, tracking: 1.5,
   align: 'left', pos: 10, width: 92, shade: 'even', dark: 50, shadow: 0, ink: '#ffffff', tint: '#000000', bg: '#333333',
   showTag: false, showSub: false, showBy: false, showCredit: true};
-const POST_DEFAULTS = {zoom: 100, title: '', tag: '', sub: '', by: '', credit: '', weight: '700', caps: 'none', tracking: 0, italic: false};
+const POST_DEFAULTS = {zoom: 100, title: '', tag: '', sub: '', by: '', credit: '', weight: '700', caps: 'none', italic: false};
 const STORE = 'ghost-social-images';
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(STORE + k)); } catch { return null; } },
@@ -294,7 +298,6 @@ for (const k of Object.keys(S)) {
   });
   if ($(k).type === 'number') $(k).addEventListener('change', () => showSetting(k));
 }
-$('reset').addEventListener('click', () => { store.set('', {}); set({...DEFAULTS}); });
 
 /* ---------- Reading from the blog ---------- */
 // Files come straight from the blog, through the post's own tab (the bookmark), or through a relay.
@@ -532,8 +535,8 @@ async function themeStyles(post) {
     await new Promise(done => { frame.onload = done; setTimeout(done, 12000); document.body.append(frame); });
     const d = frame.contentDocument;
     const look = el => {
-      const c = frame.contentWindow.getComputedStyle(el), px = parseFloat(c.fontSize) || 16;
-      return {family: c.fontFamily, weight: c.fontWeight, italic: /italic|oblique/.test(c.fontStyle), caps: c.textTransform, tracking: (parseFloat(c.letterSpacing) || 0) / px * 100};
+      const c = frame.contentWindow.getComputedStyle(el);
+      return {family: c.fontFamily, weight: c.fontWeight, italic: /italic|oblique/.test(c.fontStyle), caps: c.textTransform};
     };
     const body = look(d.querySelector('[data-social-body]') || d.body);
     const t = d.querySelector('[data-social-title]') || d.querySelector('h1,h2');
@@ -757,6 +760,27 @@ $('plainBtn').addEventListener('click', () => { ++imageJob; markPicked(null); us
 
 /* ---------- Loading a post ---------- */
 let postJob = 0, direction = 'ltr';
+let loaded = null, firstImage = null;     // the post as it arrived, for the reset button
+function startPost() {
+  set({...loaded});
+  $('titleFont').value = $('textFont').value = '';
+  fillFonts(); fillWeights();
+}
+function startImage() {
+  if (firstImage) return pickImage(firstImage, $('thumbs').children[0]);
+  ++imageJob; usePhoto(null);
+  note($('imageStatus'), 'This post has no images. Upload one or use a plain background.');
+}
+$('reset').addEventListener('click', () => {
+  store.set('', {});
+  set({...DEFAULTS});
+  if (loaded) { startPost(); startImage(); return; }
+  // No post to go back to, so keep the words and image and reset the rest
+  pan = {x: .5, y: .5};
+  set({zoom: 100, weight: POST_DEFAULTS.weight, caps: 'none', italic: false});
+  $('titleFont').value = $('textFont').value = '';
+  fillFonts(); fillWeights();
+});
 async function openPost(html, url, job) {
   const post = parsePost(html, url);
   if (!post.title && !post.images.length) throw new Error('No post was found at that link.');
@@ -774,7 +798,7 @@ async function openPost(html, url, job) {
   const others = {...fonts};
   for (const k in fonts) delete fonts[k];
   Object.assign(fonts, {title: t, body: b}, others);
-  direction = post.dir;
+  direction = post.dir; firstImage = post.images[0] || null;
   $('thumbs').replaceChildren(...post.images.map((im, i) => {
     const button = document.createElement('button'), img = new Image();
     button.type = 'button';
@@ -787,19 +811,16 @@ async function openPost(html, url, job) {
     button.addEventListener('click', () => pickImage(im, button));
     return button;
   }));
-  set({...POST_DEFAULTS, title: post.title, tag: post.tag, sub: post.sub, by: post.by, weight: look.title.weight, italic: look.title.italic,
-    caps: ['uppercase', 'lowercase'].includes(look.title.caps) ? look.title.caps : 'none',
-    tracking: Math.max(-8, Math.min(20, Math.round(look.title.tracking * 2) / 2))});
-  $('titleFont').value = $('textFont').value = '';
-  fillFonts(); fillWeights();
+  loaded = {...POST_DEFAULTS, title: post.title, tag: post.tag, sub: post.sub, by: post.by, weight: look.title.weight, italic: look.title.italic,
+    caps: ['uppercase', 'lowercase'].includes(look.title.caps) ? look.title.caps : 'none'};
+  startPost();
   const missing = !t.web && !GENERIC.test(t.name);
   note($('fontStatus'), missing ? `The theme asks for ${t.name}, but no font file for it ${failed.length ? 'could be read' : 'was found in the theme'} or on Google Fonts. It will only look right if ${t.name} is installed on this device. You can upload it below.`
     : look.styled ? '' : 'This blog\'s theme couldn\'t be read, so a system font is showing. You can add the right one below.');
   $('editor').hidden = false;
   note($('status'), '');
   if (matchMedia('(max-width:640px)').matches) $('editor').scrollIntoView();
-  if (post.images.length) pickImage(post.images[0], $('thumbs').children[0]);
-  else { ++imageJob; usePhoto(null); note($('imageStatus'), 'This post has no images. Upload one or use a plain background.'); }
+  startImage();
 }
 
 async function loadLink() {
