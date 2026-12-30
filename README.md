@@ -14,9 +14,9 @@ The alt text editor and Ghost Admin Tools ask for your blog address and an **Adm
 
 Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
 
-The social image maker needs no key.
-
 Both kinds of key can change and delete content on your blog. Keep it private and never commit it.
+
+The social image maker needs neither of these.
 
 ## Alt text editor
 
@@ -112,31 +112,15 @@ node social-image-maker/serve.mjs
 
 Then open <http://localhost:4323>.
 
-**Putting it on a website**
+**Putting it on a website, such as GitHub Pages**
 
-Upload `index.html`; it is the whole tool. Ghost only lets pages on `localhost`, or on the blog's own address, read its posts, so where you put it matters.
+Upload `index.html`; it is the whole tool. On GitHub, go to **Settings > Pages**, deploy from the `main` branch and `/ (root)`, then open `https://<account>.github.io/<repo>/social-image-maker/`. This publishes the repo's other files too. A private repo needs a paid or education GitHub plan for Pages, and the site itself is public.
 
-**Best: on your blog's own address.** Pasting links then works everywhere, phones included. If you host Ghost yourself behind [Caddy](https://caddyserver.com), copy `index.html` to a folder on the server that Caddy can read and change your site's block to:
+- **Published posts** load through Ghost's [Content API](https://docs.ghost.org/content-api), which any website may use. `blog.agilebuckle.com` is built in. To use another blog, open "Connect a blog" on the page and paste its API URL and Content API key. They are remembered in that browser.
+- **Previews of drafts** are not in that API. Open "Open a preview of a draft" on the page and save the bookmark, then use it while viewing the preview. Or run the tool on your computer, where preview links load directly.
+- **Fonts:** theme font files can't be read from another website, so the tool finds the font's name and gets it from Google Fonts. If the font isn't there, upload its file.
 
-```caddyfile
-blog.example.com {
-	redir /social-images /social-images/
-	handle_path /social-images/* {
-		root * /srv/social-image-maker
-		file_server
-	}
-	handle {
-		# your existing lines for Ghost go here, such as reverse_proxy
-	}
-}
-```
-
-Then open `https://blog.example.com/social-images/`. Anyone with that address can open the tool, but it gives them no access to your blog.
-
-**Anywhere else,** pasting a link will usually be refused. Use one of these instead:
-
-- **The bookmark.** Open "If a post won't load from its link" on the page and drag the button to your bookmarks bar. Click it while viewing a post or preview, and the tool opens with that post loaded.
-- **A relay.** You can enter the address of a CORS proxy. Whoever runs it can see the links you load, including preview links to drafts.
+The built-in key is the read-only one Ghost already prints in every page of the blog. If it ever changes, update `BUILT_IN` in `index.html`.
 
 **Good to know**
 

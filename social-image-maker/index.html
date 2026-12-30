@@ -103,12 +103,22 @@ body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[typ
       <button class="btn main" id="loadBtn">Load post</button>
       <button class="btn" type="button" id="manualBtn">Use my own image</button>
     </div>
-    <p class="hint">A published post, or a preview link from Ghost's Preview screen.</p>
+    <p class="hint" id="urlHint">Paste the address of a published post.</p>
   </form>
   <p id="status" class="note" role="status" hidden></p>
+  <details id="setup">
+    <summary>Connect a blog</summary>
+    <form id="blogForm">
+      <p class="hint" style="margin-bottom:12px">Do this once for each blog. In Ghost Admin, go to Settings, Integrations, Add custom integration, then copy these two values. Use the Content API key, never the Admin one.</p>
+      <div class="field"><label for="apiUrl">API URL</label><input id="apiUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://yourblog.com"></div>
+      <div class="field"><label for="apiKey">Content API key</label><input id="apiKey" type="text" autocomplete="off" spellcheck="false"></div>
+      <button class="btn">Connect</button>
+      <p id="blogStatus" class="note" role="status" hidden></p>
+    </form>
+  </details>
   <details id="help">
-    <summary>If a post won't load from its link</summary>
-    <p class="hint">Ghost only lets other pages read a post when they run on this computer (an address starting with <code>http://localhost</code>) or on the blog's own address. Anywhere else, open the post yourself and send it here with a bookmark:</p>
+    <summary>Open a preview of a draft</summary>
+    <p class="hint">Ghost only shows drafts to a page running on this computer (an address starting with <code>http://localhost</code>) or on the blog's own address. Anywhere else, open the preview yourself and send it here with a bookmark:</p>
     <div id="bookmarkHelp">
       <ol>
         <li>Drag this to your bookmarks bar: <a class="btn" id="bookmark" href="#">Make social image</a><br>
@@ -287,7 +297,8 @@ for (const k of Object.keys(S)) {
 $('reset').addEventListener('click', () => { store.set('', {}); set({...DEFAULTS}); });
 
 /* ---------- Reading from the blog ---------- */
-// Three ways in: straight from the blog, through the post's own tab (the bookmark), or through a relay.
+// Files come straight from the blog, through the post's own tab (the bookmark), or through a relay.
+// When none of those can read a post, the Content API below does.
 let bridge = null;
 const waiting = new Map();
 let nextId = 1;
@@ -326,6 +337,79 @@ async function read(url) {
     throw e;
   }
 }
+
+/* ---------- Ghost's Content API ---------- */
+// Open to every website, so this works wherever the page is hosted. The key only reads published posts;
+// Ghost prints the same kind of key in every page of a blog for its search box.
+const BUILT_IN = {
+  'blog.agilebuckle.com': {api: 'https://blog.agilebuckle.com', key: 'eddb7f8cb7c066a19dc08ba356'}
+};
+const blogs = () => ({...BUILT_IN, ...store.get('-blogs')});
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const isPreview = url => /\/p\/[\da-f-]{36}\/?$/i.test(new URL(url).pathname);
+
+async function ask(blog, path) {
+  let r;
+  try { r = await fetch(`${blog.api}/ghost/api/content/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(blog.key)}`, {credentials: 'omit'}); }
+  catch { throw new Error('Couldn\'t reach the blog. Check your connection and the blog\'s address.'); }
+  if (r.status === 401 || r.status === 403) throw new Error('The blog didn\'t accept the Content API key. Connect it again with a new key.');
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('The blog answered with error ' + r.status + '.');
+  return r.json();
+}
+// Other sites' stylesheets can be loaded but not read, which is enough to learn that one exists
+const hasStyles = href => new Promise(done => {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.media = 'not all'; l.href = href;      // never applied to this page
+  l.onload = () => { l.remove(); done(true); };
+  l.onerror = () => { l.remove(); done(false); };
+  document.head.append(l);
+});
+const esc = t => String(t || '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+// The API gives the post without its theme, so rebuild a page like the one the theme would make.
+async function viaApi(blog, url) {
+  const slug = new URL(url).pathname.split('/').filter(Boolean).pop();
+  if (!slug) throw new Error('That is the blog\'s home page. Paste the link to one post.');
+  const [settings, post] = await Promise.all([
+    ask(blog, 'settings/'),
+    ask(blog, `posts/slug/${slug}/?include=authors,tags`).then(async d => (d || await ask(blog, `pages/slug/${slug}/?include=authors,tags`)))
+  ]);
+  const p = (post?.posts || post?.pages)?.[0], site = settings?.settings || {};
+  if (!p) throw new Error('The blog has no published post at that address.');
+  const base = site.url || url;
+  const ld = {'@type': 'Article', headline: p.title, image: p.feature_image, author: (p.authors || []).map(a => ({name: a.name})), publisher: {name: site.title}, keywords: p.primary_tag?.name};
+  // Official themes, and most others, keep their styles at the first address
+  let sheets = '';
+  for (const f of ['built/screen.css', 'css/screen.css', 'css/style.css', 'css/main.css']) {
+    const href = new URL('assets/' + f, base).href;
+    if (await hasStyles(href)) { sheets = `<link rel="stylesheet" href="${esc(href)}">`; break; }
+  }
+  const html = `<!DOCTYPE html><html lang="${esc(site.lang)}" dir="${/^(ar|fa|he|ur)\b/.test(site.lang) ? 'rtl' : 'ltr'}"><head><title>${esc(p.title)}</title>
+    <meta name="description" content="${esc(p.custom_excerpt || p.excerpt)}">
+    <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}<\/script>${sheets}${site.codeinjection_head || ''}${p.codeinjection_head || ''}</head>
+    <body class="post-template has-sans-title has-sans-body"><div class="site"><main class="site-main gh-main"><article class="single post gh-article">
+    <header class="single-header gh-article-header gh-canvas"><h1 class="single-title gh-article-title article-title post-title is-title">${esc(p.title)}</h1>
+    ${p.feature_image ? `<figure class="gh-article-image"><img src="${esc(p.feature_image)}" alt="${esc(p.feature_image_alt)}"><figcaption>${p.feature_image_caption || ''}</figcaption></figure>` : ''}</header>
+    <div class="single-content gh-content gh-canvas is-body">${p.html || ''}</div></article></main></div></body></html>`;
+  return {html, url: p.url || url, locked: p.access === false};
+}
+$('blogForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  let api = $('apiUrl').value.trim();
+  const key = $('apiKey').value.trim();
+  if (!/^https?:\/\//i.test(api)) api = 'https://' + api;
+  if (/^[\da-f]+:[\da-f]+$/i.test(key)) return note($('blogStatus'), 'That is an Admin API key, which can change your blog. Copy the Content API key instead.', true);
+  if (!/^[\da-f]{20,}$/i.test(key)) return note($('blogStatus'), 'That doesn\'t look like a Content API key.', true);
+  note($('blogStatus'), 'Connecting…');
+  try {
+    const blog = {api: new URL(api).href.replace(/\/(ghost\/.*)?$/, ''), key};
+    const {settings} = await ask(blog, 'settings/') || {};
+    if (!settings) throw new Error('No Ghost blog was found at that address.');
+    store.set('-blogs', {...store.get('-blogs'), [new URL(settings.url || api).host]: blog});
+    $('apiKey').value = '';
+    note($('blogStatus'), `Connected to ${settings.title}. Paste a link to one of its posts above.`);
+  } catch (x) { note($('blogStatus'), x instanceof TypeError ? 'That API URL isn\'t a web address.' : x.message, true); }
+});
 
 /* ---------- Understanding the post ---------- */
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
@@ -451,7 +535,7 @@ async function themeStyles(post) {
     };
     const body = look(d.querySelector('[data-social-body]') || d.body);
     const t = d.querySelector('[data-social-title]') || d.querySelector('h1,h2');
-    return {title: t ? look(t) : body, body};
+    return {title: t ? look(t) : body, body, styled: d.styleSheets.length > (d.querySelectorAll('style').length)};
   } finally { frame.remove(); }
 }
 
@@ -511,13 +595,18 @@ const inRange = (range, text) => {
   });
   return [...text].some(c => spans.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b));
 };
+const fontFiles = new Map();   // one file often holds every weight
+function fontFile(url) {
+  if (!fontFiles.has(url)) fontFiles.set(url, read(url).then(r => r.blob).catch(e => { fontFiles.delete(url); throw e; }));
+  return fontFiles.get(url);
+}
 // Fetch only the font files the current words need
 function loadFont(font, text) {
   const normal = font.faces.filter(f => inRange(f.range, text));
   return Promise.all(normal.map(f => f.ready ||= (async () => {
     for (const url of f.urls) {
       try {
-        const {blob} = await read(url);
+        const blob = await fontFile(url);
         const face = new FontFace(f.alias, await blob.arrayBuffer(), {weight: f.weight, style: f.style, unicodeRange: f.range, stretch: f.stretch});
         await face.load();
         document.fonts.add(face);
@@ -557,16 +646,20 @@ function addFont(key, font) {
   $('titleFont').value = $('textFont').value = key;
   fillWeights();
 }
+async function googleFaces(name) {
+  // This older address skips weights a font doesn't have; the newer one refuses the request
+  const all = [100, 200, 300, 400, 500, 600, 700, 800, 900].flatMap(w => [w, w + 'i']).join(',');
+  const url = `https://fonts.googleapis.com/css?family=${encodeURIComponent(name)}:${all}&display=swap`;
+  const {faces} = await collectFaces({base: url, doc: new DOMParser().parseFromString(`<link rel="stylesheet" href="${url.replace(/&/g, '&amp;')}">`, 'text/html')});
+  return faces;
+}
 $('googleForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = clean($('googleName').value);
   if (!name) return;
   note($('fontStatus'), 'Getting ' + name + '…');
   try {
-    // This older address skips weights a font doesn't have; the newer one refuses the request
-    const all = [100, 200, 300, 400, 500, 600, 700, 800, 900].flatMap(w => [w, w + 'i']).join(',');
-    const url = `https://fonts.googleapis.com/css?family=${encodeURIComponent(name)}:${all}&display=swap`;
-    const {faces} = await collectFaces({base: url, doc: new DOMParser().parseFromString(`<link rel="stylesheet" href="${url.replace(/&/g, '&amp;')}">`, 'text/html')});
+    const faces = await googleFaces(name);
     if (!faces.length) throw 0;
     addFont('google:' + name.toLowerCase(), makeFont(faces[0].family, JSON.stringify(faces[0].family), faces));
     note($('fontStatus'), '');
@@ -668,6 +761,11 @@ async function openPost(html, url, job) {
   note($('status'), 'Reading the theme\'s fonts…');
   const [look, {faces, failed}] = await Promise.all([themeStyles(post), collectFaces(post)]);
   if (job !== postJob) return;
+  // The theme's own font files can be off limits. The name isn't, and Google Fonts usually has the same font.
+  const wanted = [...new Set([look.title, look.body].map(l => families(l.family)[0]))]
+    .filter(n => n && !GENERIC.test(n) && !faces.some(f => f.family.toLowerCase() === n.toLowerCase()));
+  for (const got of await Promise.all(wanted.map(n => googleFaces(n).catch(() => [])))) faces.push(...got);
+  if (job !== postJob) return;
   for (const k in fonts) if (k === 'title' || k === 'body') delete fonts[k];
   const t = makeFont('', look.title.family, faces), b = makeFont('', look.body.family, faces);
   t.label = `${t.name} (theme title)`; b.label = `${b.name} (theme text)`;
@@ -693,7 +791,8 @@ async function openPost(html, url, job) {
   $('titleFont').value = $('textFont').value = '';
   fillFonts(); fillWeights();
   const missing = !t.web && !GENERIC.test(t.name);
-  note($('fontStatus'), missing ? `The theme asks for ${t.name}, but no font file for it ${failed.length ? 'could be read' : 'was found in the theme'}. It will only look right if ${t.name} is installed on this computer. You can also add it below.` : '');
+  note($('fontStatus'), missing ? `The theme asks for ${t.name}, but no font file for it ${failed.length ? 'could be read' : 'was found in the theme'} or on Google Fonts. It will only look right if ${t.name} is installed on this device. You can upload it below.`
+    : look.styled ? '' : 'This blog\'s theme couldn\'t be read, so a system font is showing. You can add the right one below.');
   $('editor').hidden = false;
   note($('status'), '');
   if (matchMedia('(max-width:640px)').matches) $('editor').scrollIntoView();
@@ -713,13 +812,27 @@ async function loadLink() {
   $('loadBtn').disabled = true;
   note($('status'), 'Loading post…');
   try {
+    const blog = blogs()[url.host], preview = isPreview(url.href);
+    const direct = LOCAL || url.host === location.host || $('relay').value.includes('{url}');
     let got;
-    try { got = await read(url.href); } catch (e) {
-      if (!(e instanceof TypeError)) throw e;
-      $('help').open = true;
-      throw new Error('This page couldn\'t read that post. Either the link is wrong or the blog blocks reading from here. The steps below get around that.');
+    if (direct || !blog || preview) {
+      try { const r = await read(url.href); got = {html: await r.blob.text(), url: r.url}; } catch (e) {
+        if (!(e instanceof TypeError)) throw e;      // blocked, so try another way
+      }
     }
-    if (job === postJob) await openPost(await got.blob.text(), got.url, job);
+    if (!got && preview) {
+      $('help').open = true;
+      throw new Error('Ghost doesn\'t show drafts to other websites. Open the preview and use the bookmark below, or publish the post first.');
+    }
+    if (!got && !blog) {
+      $('setup').open = true;
+      $('apiUrl').value ||= url.origin;
+      throw new Error('This blog isn\'t connected yet. Connect it below, then load the post again.');
+    }
+    got ||= await viaApi(blog, url.href);
+    if (job !== postJob) return;
+    await openPost(got.html, got.url, job);
+    if (got.locked && job === postJob) note($('status'), 'This post is for members only, so Ghost leaves out the images after its paywall.');
   } catch (e) { if (job === postJob) note($('status'), e.message, true); }
   finally { if (job === postJob) $('loadBtn').disabled = false; }
 }
@@ -773,6 +886,7 @@ if (location.hash === '#post' && window.opener) {
   window.opener.postMessage({t: 'ready'}, '*');
   setTimeout(() => { if (!heard) note($('status'), 'The post\'s tab didn\'t answer. Go back to it and click the bookmark again.', true); }, 8000);
 }
+if (LOCAL) $('urlHint').textContent = 'A published post, or a preview link from Ghost\'s Preview screen.';
 $('relay').value = store.get('-relay') || '';
 $('relay').addEventListener('change', e => store.set('-relay', e.target.value.trim()));
 
