@@ -631,7 +631,9 @@ async function connect() {
     showStep('pick');
 
   } catch (e) {
-    showError(errEl, e.message);
+    showError(errEl, e instanceof TypeError
+      ? 'Could not reach Ghost. Check the address. Ghost also blocks this page when it is opened as a file: use "Ghost Admin Tools.command" in the same folder instead.'
+      : e.message);
   } finally {
     setLoading('connectBtn', 'connectSpinner', false);
   }
@@ -898,14 +900,22 @@ async function startCombine() {
     if (deleteAfter) {
       logLine(''); logLine('Deleting source tags...', 'head'); setStatus('Deleting source tags...');
       for (const tag of sourceTags) {
+        // Only delete a tag that nothing uses. A failed update or a page may still have it.
+        const inUse = await countTagged(tag.slug);
+        if (inUse) { logLine(`  — kept "${tag.slug}": ${inUse} post(s) or page(s) still use it`, 'err'); continue; }
         const jwt = await makeJWT(state.apiKey);
         const res = await fetch(`${state.url}/ghost/api/admin/tags/${tag.id}/`, {
           method:'DELETE', headers:{ Authorization:`Ghost ${jwt}`, 'Content-Type':'application/json' }
         });
-        if (res.ok || res.status===204) logLine(`  ✓ Deleted tag "${tag.slug}"`, 'ok');
+        if (res.ok) {
+          logLine(`  ✓ Deleted tag "${tag.slug}"`, 'ok');
+          state.tags = state.tags.filter(t => t.id !== tag.id);
+          state.sources.delete(tag.slug);
+        }
         else logLine(`  ✗ Could not delete "${tag.slug}": HTTP ${res.status}`, 'err');
         await sleep(100);
       }
+      filterTags(); updateSummary(); populateTagFilterDropdown();
     }
 
     finishRun(updated, errors);
@@ -914,6 +924,17 @@ async function startCombine() {
     setStatus('Error — see log above.');
     document.getElementById('backBtn').style.display = 'inline-flex';
   }
+}
+
+async function countTagged(slug) {
+  let total = 0;
+  for (const kind of ['posts', 'pages']) {
+    const jwt = await makeJWT(state.apiKey);
+    const res = await fetch(`${state.url}/ghost/api/admin/${kind}/?limit=1&filter=tag:${encodeURIComponent(slug)}`, { headers: { Authorization:`Ghost ${jwt}` } });
+    if (!res.ok) throw new Error(`Could not check whether "${slug}" is still used: HTTP ${res.status}`);
+    total += (await res.json()).meta.pagination.total;
+  }
+  return total;
 }
 
 // ===================== BULK AUTHORS =====================
@@ -982,7 +1003,8 @@ async function runAuthorReplace(logLine, setStatus, setProgress) {
   let updated=0, errors=0;
   for (const post of posts) {
     // Replace from with to, keep other authors
-    const newAuthors = post.authors.map(a => a.id === from.id ? { id: to.id } : { id: a.id });
+    const hasTo = post.authors.some(a => a.id === to.id);
+    const newAuthors = post.authors.filter(a => !(hasTo && a.id === from.id)).map(a => a.id === from.id ? { id: to.id } : { id: a.id });
     // If from wasn't in the list (shouldn't happen but guard), skip
     if (!post.authors.some(a => a.id === from.id)) { logLine(`  — skipped (author not on post): ${post.title}`); continue; }
     const ok = await updatePostAuthors(post, newAuthors, logLine);
