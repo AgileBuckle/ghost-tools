@@ -5,13 +5,15 @@ Standalone tools for bulk-editing a [Ghost](https://ghost.org) blog through its 
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
-| [Ghost Admin Tools](#ghost-admin-tools) | Combine tags and bulk-edit post authors | [`ghost-combine-tags.html`](gctools/ghost-combine-tags.html) |
+| [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) or [`ghost-gctools.mjs`](gctools/ghost-gctools.mjs) |
 
 ## Before you start
 
 Both tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
 
-The Admin API key can change and delete content on your blog. Keep it private and never commit it.
+Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
+
+Both kinds of key can change and delete content on your blog. Keep it private and never commit it.
 
 ## Alt text editor
 
@@ -46,17 +48,40 @@ Tools in this folder are just GUIs of [gctools](https://github.com/TryGhost/gcto
 
 Folder: [`gctools/`](gctools/)
 
-A single web page that talks to Ghost directly from your browser.
+A small local server with a browser page for all 50 commands in [TryGhost/gctools](https://github.com/TryGhost/gctools), in one file with nothing to install.
 
-- **Combine Tags:** merge one or more source tags into a primary tag, and optionally delete the source tags
-- **Bulk Authors:** replace an author, add an author to all posts or to posts with a certain tag, or remove an author
+| Group | Tools |
+| --- | --- |
+| Tags | Combine, add, remove, change from a CSV, delete, delete unused, keep only listed, clean up slugs |
+| Authors | Replace, add, remove |
+| Posts and pages | Status, access, tiers, public previews, find and replace, templates, feature images, podcast audio, canonical URLs, bring outside media into Ghost, pages to posts, delete |
+| Import, export and reports | Update posts from JSON, export posts, export comments, blog statistics |
+| Members | Complimentary access, newsletters, labels, split into two groups, clean up and compare member files |
+| Staff | Roles, slugs, email notifications, bios, delete staff with no posts |
+| Files | Create zips, split a zip, split or clean a Ghost export, download the media in an export |
+| Demo content | Random posts, a full demo site |
+| Undo | Put back what an earlier run changed |
 
-**Needs:** a web browser.
+"Remove an author" and "Undo" are not in gctools.
 
-**Start it:** open `gctools/ghost-combine-tags.html` in your browser. The key is not saved, so you enter it each time.
+**Needs:** Node 18.17 or newer.
+
+**Start it:** on a Mac, double-click `Ghost Admin Tools.command`. Or, from the root of this repo, run:
+
+```bash
+node gctools/ghost-gctools.mjs
+```
+
+Then open <http://localhost:4322>.
 
 **Good to know**
 
-- Changes apply to your live blog as soon as you run them. There is no backup, confirmation step or undo, so export your content from Ghost Admin first.
-- "Delete source tags after combining" is on by default, and tags are deleted even if some posts failed to update. Turn it off, check the results, then delete the old tags in Ghost.
-- Combine Tags updates posts only, not Ghost pages.
+- Every tool that changes something shows a preview first, where you can untick items. Deleting also asks you to type DELETE.
+- Before each change, the previous version is written to `gctools/ghost-gctools-backups/`, which git ignores. These files can contain member email addresses.
+- Undo cannot restore everything. Deleted posts, tags and labels come back as new copies with new IDs, without their comments, view counts or email history, and restored tags and labels are not put back on the posts and members that had them. Deleted staff accounts do not come back.
+- Your key is only saved if you tick "Remember on this computer". It then goes in `gctools/.env`, which git ignores.
+- With an Admin API key, the staff tools can only show a preview. Changing the menu and adding a demo author also need a staff access token.
+- Complimentary access only opens "Paid members only" posts if Stripe is connected to your blog. The tool warns you when Ghost still counts a member as free.
+- HEIC, AVIF and TIFF images can only be brought into Ghost on a Mac, which converts them to JPEG.
+
+`ghost-combine-tags.html` is the earlier version of this tool. It cannot connect to Ghost when you open it as a file, because Ghost blocks requests from pages that are not on a web address.
