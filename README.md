@@ -10,7 +10,9 @@ Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing thr
 
 ## Before you start
 
-The alt text editor and Ghost Admin Tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+The alt text editor and Ghost Admin Tools ask for your Ghost address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+
+For the address, use the **API URL** shown next to the key. It is the address you open Ghost Admin at, without `/ghost` on the end. That is the same as your normal blog address, unless you set up a separate address for Ghost Admin.
 
 Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
 
@@ -69,14 +71,19 @@ One HTML file with all 50 commands in [TryGhost/gctools](https://github.com/TryG
 
 **Needs:** a current version of Firefox, Zen, Chrome or another modern browser.
 
-**Start it:** double-click `ghost-admin-tools.html`.
+**Start it:** Ghost refuses pages opened by double-clicking, so open it from a `localhost` address. From the root of this repo, run:
+
+```bash
+python3 -m http.server 4322 --bind 127.0.0.1 --directory gctools
+```
+
+Then open <http://localhost:4322/ghost-admin-tools.html>. Keep the terminal window open while you use it. The tools in the Files group also work if you double-click the file.
 
 **Good to know**
 
-- Your blog has to accept requests from a page opened as a file. Standard Ghost refuses them (tested with 6.85), so this depends on your hosting setup. If it does not connect, run `python3 -m http.server 4322 --bind 127.0.0.1` in the `gctools` folder and open <http://localhost:4322/ghost-admin-tools.html>, which Ghost does accept.
 - "Stay logged in on this browser" saves the login in the browser's storage. The page can use the saved key but cannot read it back. "Forget saved login" removes it.
-- Anyone who can use your browser profile can use the saved login. In Chrome, other HTML files you open from your computer may be able to use it too. Do not put this page on a website.
-- Moving or renaming the file, or clearing your browser data, may erase the saved login and the backups.
+- Anyone who can use your browser profile can use the saved login. Do not put this page on a website.
+- The saved login and backups belong to the address you opened the page at. Changing it, or clearing your browser data, loses them.
 - Every tool that changes something shows a preview first, where you can untick items. Deleting also asks you to type DELETE.
 - Before each change, the previous version is saved in the browser. Download the backups that matter, from the results or from "Undo an earlier run", which can also read a downloaded file. Backups can contain member email addresses.
 - Undo cannot restore everything. Deleted posts, tags and labels come back as new copies with new IDs, without their comments, view counts or email history, and restored tags and labels are not put back on the posts and members that had them. Email-only posts, and scheduled posts whose date has passed, come back as drafts. Deleted staff accounts do not come back.

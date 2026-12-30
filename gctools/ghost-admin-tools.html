@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-Ghost admin tools: every command in TryGhost/gctools, on one page. Double-click this file to open it.
+Ghost admin tools: every command in TryGhost/gctools, on one page. The README explains how to open it.
 
 Every tool shows a preview first. Nothing changes in Ghost until you press the second button.
 The previous version of everything it changes or deletes is kept in this browser, for "Undo an earlier run".
@@ -567,6 +567,18 @@ async function token({keyId, secret}) {
     return body + '.' + b64(new Uint8Array(await crypto.subtle.sign('HMAC', secret, encode(body))));
 }
 
+// Browsers do not say why a request failed. A request without a login, whose answer stays hidden, shows if the site is there at all.
+async function whyUnreachable(url) {
+    const there = await fetch(url + '/ghost/api/admin/site/', {mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000)}).then(() => true, () => false);
+    if (!there) {
+        return 'Could not reach ' + url + '. Check the address and your connection.';
+    }
+    if (location.protocol === 'file:') {
+        return url + ' is online, but it refused this page because it was opened as a file. Your key was not checked. Open this page from a localhost address instead. The README explains how.';
+    }
+    return url + ' is online, but it refused this page. Your key was not checked. Use the "API URL" from your integration in Ghost, and open this page from a localhost address.';
+}
+
 async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {}, to = config) {
     const isForm = body instanceof FormData;
     for (let attempt = 1; ; attempt += 1) {
@@ -584,7 +596,7 @@ async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {
                 body: body && !isForm ? JSON.stringify(body) : body
             });
         } catch (err) {
-            throw new HttpError(502, err.name === 'TimeoutError' ? to.url + ' took too long to answer.' : 'Could not reach ' + to.url + '. Check the address and your connection. Your blog may also be refusing requests from a page opened as a file.');
+            throw new HttpError(502, err.name === 'TimeoutError' ? to.url + ' took too long to answer.' : await whyUnreachable(to.url));
         }
         if (res.status === 429 && attempt < 4) {
             await sleep(Math.min(Number(res.headers.get('retry-after')) || attempt * 2, 30) * 1000);
@@ -601,7 +613,7 @@ async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {
             throw err;
         }
         if (!json) {
-            throw new HttpError(502, 'Ghost did not return JSON. Check the blog address.');
+            throw new HttpError(502, 'Ghost did not return JSON. Check the address. It should be the "API URL" from your integration in Ghost.');
         }
         return json;
     }
@@ -3454,12 +3466,14 @@ function showConnect(problem) {
     go.disabled = false;
   }},
     error,
-    h('div', {class: 'field'}, h('label', {for: 'c-url', text: 'Blog address'}), url),
+    h('div', {class: 'field'}, h('label', {for: 'c-url', text: 'Ghost Admin address (API URL)'}), url,
+      h('p', {class: 'hint', id: 'c-url-h', text: 'Use the "API URL" shown with your key in Settings > Integrations. It is the address you open Ghost Admin at, without /ghost on the end.'}),
+      h('p', {class: 'hint', text: 'This is the same as your normal blog address, unless you set up a separate address for Ghost Admin.'})),
     h('div', {class: 'field'}, h('label', {for: 'c-key', text: 'Staff access token or Admin API key'}), key,
       h('p', {class: 'hint', text: 'A staff access token works with every tool. In Ghost Admin, open your own profile and scroll to the bottom to find it.'}),
       h('p', {class: 'hint', text: 'An Admin API key works with most tools, but cannot change staff or site settings. Find it in Settings > Integrations > Add custom integration.'})),
     h('div', {class: 'field'}, h('label', {class: 'tick'}, remember, h('span', {text: 'Stay logged in on this browser'})),
-      h('p', {class: 'hint', text: 'Saves the login in this browser. Anyone who can use this browser profile can then change your blog. Moving or renaming this file may log you out.'})),
+      h('p', {class: 'hint', text: 'Saves the login in this browser. Anyone who can use this browser profile can then change your blog. Opening this page from a different address or folder may log you out.'})),
     h('div', {class: 'row'}, go, S.saved || S.site ? h('button', {type: 'button', class: 'btn', text: S.saved ? 'Forget saved login' : 'Disconnect', onclick: async function () {
       take(await call('forget'));
       S.meta = {};
