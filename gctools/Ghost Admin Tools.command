@@ -14,9 +14,12 @@ if ! command -v node >/dev/null 2>&1; then
   read -r -p "Press Return to close."
   exit 1
 fi
-if curl -s --noproxy localhost --max-time 2 http://localhost:4322/ | grep -q "<title>Ghost admin tools</title>"; then
-  open http://localhost:4322
+URL=http://localhost:4322/ghost-admin-tools.html
+running() { curl -s --noproxy localhost --max-time 2 "$URL" | grep "<title>Ghost admin tools</title>" >/dev/null; }
+if running; then
+  open "$URL"
   exit 0
 fi
-(sleep 1; open http://localhost:4322) &
-node ghost-gctools.mjs || read -r -p "The tool stopped. Press Return to close."
+# Open the page once it is ready.
+(for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; running && open "$URL" && break; done) &
+node serve.mjs || read -r -p "The tool stopped. Press Return to close."

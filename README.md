@@ -5,12 +5,14 @@ Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing thr
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
-| [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) or [`ghost-gctools.mjs`](gctools/ghost-gctools.mjs) |
+| [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) |
 | [Social image maker](#social-image-maker) | Turn a post's title and one of its images into a social post | [`Ghost Social Images.command`](social-image-maker/Ghost%20Social%20Images.command) or [`index.html`](social-image-maker/index.html) on a website |
 
 ## Before you start
 
-The alt text editor and Ghost Admin Tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+The alt text editor and Ghost Admin Tools ask for your Ghost address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+
+For the address, use the **API URL** shown next to the key. It is the address you open Ghost Admin at, without `/ghost` on the end. That is the same as your normal blog address, unless you set up a separate address for Ghost Admin.
 
 Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
 
@@ -51,7 +53,7 @@ Tools in this folder are just GUIs of [gctools](https://github.com/TryGhost/gcto
 
 Folder: [`gctools/`](gctools/)
 
-A small local server with a browser page for all 50 commands in [TryGhost/gctools](https://github.com/TryGhost/gctools), in one file with nothing to install.
+One HTML file with all 50 commands in [TryGhost/gctools](https://github.com/TryGhost/gctools). It runs in your browser, with nothing to install.
 
 | Group | Tools |
 | --- | --- |
@@ -67,27 +69,32 @@ A small local server with a browser page for all 50 commands in [TryGhost/gctool
 
 "Remove an author" and "Undo" are not in gctools.
 
-**Needs:** Node 18.17 or newer.
+**Needs:** a current version of Firefox, Zen, Chrome or another modern browser. The launcher also needs Node 18 or newer.
 
 **Start it:** on a Mac, double-click `Ghost Admin Tools.command`. Or, from the root of this repo, run:
 
 ```bash
-node gctools/ghost-gctools.mjs
+node gctools/serve.mjs
 ```
 
-Then open <http://localhost:4322>.
+Then open <http://localhost:4322>. Keep the terminal window open while you use it.
+
+The launcher only opens the page from a `localhost` address, because Ghost refuses pages opened by double-clicking the HTML file. The tools in the Files group work either way.
 
 **Good to know**
 
+- "Stay logged in on this browser" saves the login in the browser's storage. The page can use the saved key but cannot read it back. "Forget saved login" removes it.
+- Anyone who can use your browser profile can use the saved login. Do not put this page on a website.
+- The saved login and backups belong to the address you opened the page at. Changing it, or clearing your browser data, loses them.
 - Every tool that changes something shows a preview first, where you can untick items. Deleting also asks you to type DELETE.
-- Before each change, the previous version is written to `gctools/ghost-gctools-backups/`, which git ignores. These files can contain member email addresses.
+- Before each change, the previous version is saved in the browser. Download the backups that matter, from the results or from "Undo an earlier run", which can also read a downloaded file. Backups can contain member email addresses.
 - Undo cannot restore everything. Deleted posts, tags and labels come back as new copies with new IDs, without their comments, view counts or email history, and restored tags and labels are not put back on the posts and members that had them. Email-only posts, and scheduled posts whose date has passed, come back as drafts. Deleted staff accounts do not come back.
-- Your key is only saved if you tick "Remember on this computer". It then goes in `gctools/.env`, which git ignores.
 - With an Admin API key, the staff tools can only show a preview. Changing the menu and adding a demo author also need a staff access token.
 - Complimentary access only opens "Paid members only" posts if Stripe is connected to your blog. The tool warns you when Ghost still counts a member as free.
-- HEIC, AVIF and TIFF images can only be brought into Ghost on a Mac, which converts them to JPEG.
+- "Bring outside media into Ghost" and "Download the media in an export" can only copy files from sites that let web pages download them. The rest are listed as failed and left as they are.
+- HEIC, AVIF and TIFF images are not converted, so they cannot be brought into Ghost.
 
-`ghost-combine-tags.html` is the earlier version of this tool, for combining tags and changing authors only. You can double-click it to open it, but Ghost 6.85 refused to connect to it that way in testing. If it does not connect for you, use `Ghost Admin Tools.command` instead. It has no preview, backups or undo.
+`ghost-combine-tags.html` is the original tool, for combining tags and changing authors only. It has no preview, backups or undo.
 
 ## Social image maker
 

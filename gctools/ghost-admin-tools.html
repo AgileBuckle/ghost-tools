@@ -1,53 +1,154 @@
-#!/usr/bin/env node
-// Ghost Admin Tools: a browser page for every command in TryGhost/gctools, in one file.
-// No dependencies. Needs Node 18.17 or newer.
-//
-// Run: node ghost-gctools.mjs, then open http://localhost:4322
-//
-// Every tool shows a preview first. Nothing changes in Ghost until you press the second button.
-// Before something is changed or deleted, its previous version is written to ./ghost-gctools-backups/.
-//
-// The tools are ported from https://github.com/TryGhost/gctools, which has this license:
-//
-//   Copyright (c) 2013-2026 Ghost Foundation
-//
-//   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-//   and associated documentation files (the "Software"), to deal in the Software without
-//   restriction, including without limitation the rights to use, copy, modify, merge, publish,
-//   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
-//   Software is furnished to do so, subject to the following conditions:
-//
-//   The above copyright notice and this permission notice shall be included in all copies or
-//   substantial portions of the Software.
-//
-//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
-//   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-//   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-//   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-//   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+<!DOCTYPE html>
+<!--
+Ghost admin tools: every command in TryGhost/gctools, on one page. Open it with "Ghost Admin Tools.command".
 
-import http from 'node:http';
-import {execFile} from 'node:child_process';
-import {createHmac, randomBytes, randomUUID} from 'node:crypto';
-import {
-    appendFileSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, mkdirSync,
-    mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync, writeSync
-} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {basename, dirname, extname, join} from 'node:path';
-import {pipeline} from 'node:stream/promises';
-import {fileURLToPath} from 'node:url';
-import {deflateRawSync, inflateRawSync} from 'node:zlib';
+Every tool shows a preview first. Nothing changes in Ghost until you press the second button.
+The previous version of everything it changes or deletes is kept in this browser, for "Undo an earlier run".
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 4322);
-const ENV_FILE = join(HERE, '.env');
-const BACKUPS = join(HERE, 'ghost-gctools-backups');
-const TMP = mkdtempSync(join(tmpdir(), 'ghost-gctools-'));
-process.on('exit', () => rmSync(TMP, {recursive: true, force: true}));
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => process.exit(0));
+The first script does the work and talks to Ghost. The second one draws the page.
+
+The tools are ported from https://github.com/TryGhost/gctools, which has this license:
+
+ Copyright (c) 2013-2026 Ghost Foundation
+//
+ Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+ and associated documentation files (the "Software"), to deal in the Software without
+ restriction, including without limitation the rights to use, copy, modify, merge, publish,
+ distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+ Software is furnished to do so, subject to the following conditions:
+//
+ The above copyright notice and this permission notice shall be included in all copies or
+ substantial portions of the Software.
+//
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+ BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost admin tools</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src http: https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{--bg:#0d0d0d;--surface:#161616;--raised:#1e1e1e;--border:#2a2a2a;--line:#5c5c5c;--accent:#e8ff47;--accent-dim:rgba(232,255,71,.12);--text:#f0f0f0;--muted:#9a9a9a;--danger:#ff6b6b;--success:#47ff9b;--warn:#ffc857;--purple:#a3a3ff;--radius:6px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;padding:14px 24px;border-bottom:1px solid var(--border)}
+header h1{font-size:18px;font-weight:700}
+header .site{color:var(--muted);font-size:14px;flex:1;min-width:0;overflow-wrap:anywhere}
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr);align-items:start}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:16px 12px 40px 16px;border-right:1px solid var(--border)}
+nav h2{font-size:13px;font-weight:600;color:var(--muted);margin:16px 8px 4px}
+nav button.tool{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--radius);padding:6px 8px;cursor:pointer;font-size:14px}
+nav button.tool:hover{background:var(--raised)}
+nav button.tool[aria-current=page]{background:var(--accent-dim);color:var(--accent)}
+main{padding:24px 28px 80px;max-width:980px;width:100%}
+main h2{font-size:22px;line-height:1.25}
+.lead{color:var(--muted);margin:6px 0 20px;max-width:65ch}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
+.card h3{font-size:16px;margin-bottom:12px}
+.field{margin-bottom:16px;border:0;min-width:0}
+.field>label,.field>legend,.label{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+.hint{color:var(--muted);font-size:13px;margin-top:4px;max-width:65ch}
+input[type=text],input[type=password],input[type=search],input[type=number],input[type=date],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;min-height:40px}
+input[type=number],input[type=date]{max-width:200px}
+textarea{min-height:90px;font-family:var(--mono);font-size:13px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none;margin-top:3px}
+.tick{display:flex;gap:9px;align-items:flex-start;cursor:pointer;font-size:14px}
+.field>.tick{display:flex;font-weight:400;margin:0}
+.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 16px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 20px}
+details.more{border-top:1px solid var(--border);padding-top:12px;margin:4px 0 16px}
+details.more summary{cursor:pointer;font-size:14px;color:var(--muted);margin-bottom:12px}
+.btn{border:1px solid var(--line);background:var(--raised);border-radius:var(--radius);padding:8px 16px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--text)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#0d0d0d}
+.btn.red{background:var(--danger);border-color:var(--danger);color:#0d0d0d}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row+.scroll{margin-top:10px}
+th:first-child:empty{width:40px}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px;font-weight:500}
+.row{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:center}
+.note{border:1px solid var(--border);background:var(--raised);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:14px;max-width:none;overflow-wrap:anywhere}
+.note.warn{border-color:var(--warn);color:var(--warn);background:none}
+.note.bad{border-color:var(--danger);color:var(--danger);background:none}
+.note.good{border-color:var(--success);color:var(--success);background:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.chips:empty{display:none}
+.chip{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:2px 8px;font-size:13px;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.options{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);margin-top:6px;background:var(--bg)}
+.option{display:flex;gap:10px;justify-content:space-between;width:100%;border:0;background:none;padding:6px 10px;text-align:left;cursor:pointer;font-size:14px}
+.option:hover{background:var(--raised)}
+.option:focus-visible{outline-offset:-2px}
+.option[aria-pressed=true]{color:var(--accent)}
+.option span:first-child{overflow-wrap:anywhere}
+.option .hint{margin:0;text-align:right;overflow-wrap:anywhere;max-width:50%}
+.empty{padding:8px 10px;color:var(--muted);font-size:13px}
+.scroll{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:var(--raised);font-size:13px;z-index:1}
+td:first-child input{margin-top:2px}
+td .hint{max-width:none}
+.pill{display:inline-block;border:1px solid var(--purple);color:var(--purple);border-radius:4px;font-size:12px;padding:0 6px;margin-right:6px}
+.ok{color:var(--success)}.fail{color:var(--danger)}.skip{color:var(--muted)}
+progress{width:100%;height:8px;accent-color:var(--accent);margin:8px 0}
+.status{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.files{list-style:none;margin-bottom:14px}
+.files li{margin-bottom:6px;overflow-wrap:anywhere}
+.logs p{font-size:14px;margin-bottom:4px;overflow-wrap:anywhere}
+.logs .warn{color:var(--warn)}.logs .error{color:var(--danger)}
+.confirm{max-width:240px}
+#menu{display:none}
+/* On wide screens the header stays put, and the list of tools and the open tool scroll separately. */
+@media (min-width:821px){
+  body{display:flex;flex-direction:column;height:100vh}
+  .layout{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+  nav{position:static;height:auto;overscroll-behavior:contain}
+  .page{overflow:auto;overscroll-behavior:contain}
 }
+@media (max-width:820px){
+  .layout{display:block}
+  #menu{display:inline-block}
+  nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border);display:none}
+  nav.open{display:block}
+  nav button.tool{padding:10px 8px}
+  main{padding:20px 16px 60px}
+  header{padding:12px 16px;gap:8px 12px}
+  header h1{flex:1}
+  header .site{order:1;flex:0 0 100%}
+  #menu{order:0}
+  .card{padding:16px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ghost admin tools</h1>
+  <div class="site" id="site"></div>
+  <button class="btn small" id="reload" hidden>Reload lists</button>
+  <button class="btn small" id="change" hidden>Change blog</button>
+  <button class="btn small" id="menu" aria-expanded="false">All tools</button>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Tools">
+    <input type="search" id="search" placeholder="Search tools" aria-label="Search tools">
+    <div id="tools"></div>
+  </nav>
+  <div class="page" id="page"><main id="main" tabindex="-1"></main></div>
+</div>
+<script>
+// ===== The tools =====
+const GhostTools = (() => {
+'use strict';
 
 // ---------- small helpers ----------
 
@@ -62,6 +163,16 @@ const fail = (message) => {
     throw new HttpError(400, message);
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const pause = ms => (document.hidden ? Promise.resolve() : sleep(ms)); // browsers slow timers down a lot in hidden tabs
+const encode = text => new TextEncoder().encode(text);
+const decode = bytes => new TextDecoder().decode(bytes);
+const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer());
+const randomHex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+const basename = (path, ext = '') => {
+    const name = path.split('/').filter(Boolean).pop() || '';
+    return ext && name.endsWith(ext) ? name.slice(0, -ext.length) : name;
+};
+const extname = path => basename(path).match(/.(\.[^.]*)$/)?.[1] || '';
 const MANY = {'post or page': 'posts and pages', match: 'matches'};
 const plural = (n, word) => n + ' ' + (n === 1 ? word : MANY[word] || word + 's');
 const lower = value => String(value ?? '').trim().toLowerCase();
@@ -175,47 +286,47 @@ function crc32(buffer) {
     return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
-function readZip(path) {
-    const fd = openSync(path, 'r');
-    const size = fstatSync(fd).size;
-    const read = (length, position) => {
-        const buffer = Buffer.alloc(length);
-        if (length && readSync(fd, buffer, 0, length, position) !== length) {
+const squeeze = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+
+async function readZip(file) {
+    const read = async (length, position) => {
+        const bytes = await bytesOf(file.slice(position, position + length));
+        if (bytes.length !== length) {
             fail('The zip file is cut short.');
         }
-        return buffer;
+        return new DataView(bytes.buffer);
     };
-    const tailSize = Math.min(size, 65557);
-    const tail = read(tailSize, size - tailSize);
-    const at = tail.lastIndexOf(Buffer.from([0x50, 0x4B, 5, 6]));
+    const tailSize = Math.min(file.size, 65557);
+    const tail = await read(tailSize, file.size - tailSize);
+    let at = tailSize - 22;
+    while (at >= 0 && tail.getUint32(at, true) !== 0x06054B50) {
+        at -= 1;
+    }
     if (at < 0) {
-        closeSync(fd);
         fail('That is not a zip file, or it is damaged.');
     }
-    const count = tail.readUInt16LE(at + 10);
-    const dirSize = tail.readUInt32LE(at + 12);
-    const dirAt = tail.readUInt32LE(at + 16);
-    if (count === 0xFFFF || dirAt === 0xFFFFFFFF) {
-        closeSync(fd);
-        fail('This zip uses the Zip64 format (over 4 GB or 65,535 files), which this tool cannot read. Unzip it and use "Create zips" on the folder.');
+    const total = tail.getUint16(at + 10, true);
+    const dirAt = tail.getUint32(at + 16, true);
+    if (total === 0xFFFF || dirAt === 0xFFFFFFFF) {
+        fail('This zip uses the Zip64 format (over 4 GB or 65,535 files), which this tool cannot read. Unzip it and use "Create zips from a folder" instead.');
     }
-    const dir = read(dirSize, dirAt);
+    const dir = await read(tail.getUint32(at + 12, true), dirAt);
     const entries = [];
-    for (let i = 0, p = 0; i < count; i += 1) {
-        if (dir.readUInt32LE(p) !== 0x02014B50) {
+    for (let i = 0, p = 0; i < total; i += 1) {
+        if (p + 46 > dir.byteLength || dir.getUint32(p, true) !== 0x02014B50) {
             fail('The zip file is damaged.');
         }
-        const nameSize = dir.readUInt16LE(p + 28);
+        const nameSize = dir.getUint16(p + 28, true);
         const entry = {
-            flags: dir.readUInt16LE(p + 8),
-            method: dir.readUInt16LE(p + 10),
-            crc: dir.readUInt32LE(p + 16),
-            packed: dir.readUInt32LE(p + 20),
-            size: dir.readUInt32LE(p + 24),
-            offset: dir.readUInt32LE(p + 42),
-            name: dir.subarray(p + 46, p + 46 + nameSize).toString('utf8').replace(/\\/g, '/')
+            flags: dir.getUint16(p + 8, true),
+            method: dir.getUint16(p + 10, true),
+            crc: dir.getUint32(p + 16, true),
+            packed: dir.getUint32(p + 20, true),
+            size: dir.getUint32(p + 24, true),
+            offset: dir.getUint32(p + 42, true),
+            name: decode(new Uint8Array(dir.buffer, p + 46, nameSize)).replace(/\\/g, '/')
         };
-        p += 46 + nameSize + dir.readUInt16LE(p + 30) + dir.readUInt16LE(p + 32);
+        p += 46 + nameSize + dir.getUint16(p + 30, true) + dir.getUint16(p + 32, true);
         if (entry.name.endsWith('/')) {
             continue;
         }
@@ -225,80 +336,70 @@ function readZip(path) {
         if (entry.name.startsWith('/') || entry.name.split('/').includes('..')) {
             fail('This zip has an unsafe file path in it: ' + entry.name);
         }
-        entry.raw = () => {
-            const head = read(30, entry.offset);
-            return read(entry.packed, entry.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28));
+        entry.raw = async () => {
+            const head = await read(30, entry.offset);
+            return new Uint8Array((await read(entry.packed, entry.offset + 30 + head.getUint16(26, true) + head.getUint16(28, true))).buffer);
         };
-        entry.data = () => {
-            const out = entry.method === 0 ? entry.raw() : entry.method === 8 ? inflateRawSync(entry.raw(), {maxOutputLength: entry.size + 1}) : fail('Unsupported compression in the zip: ' + entry.name);
-            if (crc32(out) !== entry.crc) {
+        entry.data = async () => {
+            if (![0, 8].includes(entry.method)) {
+                fail('Unsupported compression in the zip: ' + entry.name);
+            }
+            const raw = await entry.raw();
+            const out = entry.method === 0 ? raw : await squeeze(raw, new DecompressionStream('deflate-raw')).catch(() => null);
+            if (!out || crc32(out) !== entry.crc) {
                 fail('A file in the zip is damaged: ' + entry.name);
             }
             return out;
         };
         entries.push(entry);
     }
-    return {entries, close: () => closeSync(fd)};
+    return entries;
 }
 
 // Each entry is {name, size} plus data() for its contents, or raw() to copy already compressed bytes.
-function writeZip(path, entries) {
+async function writeZip(entries) {
     if (entries.length >= 0xFFFF) {
         fail('That is too many files for one zip. Choose a smaller size for each zip.');
     }
-    const fd = openSync(path, 'w', 0o600);
+    const parts = [];
     const central = [];
     let offset = 0;
-    const write = (buffer) => {
-        for (let done = 0; done < buffer.length;) {
-            done += writeSync(fd, buffer, done);
-        }
-        offset += buffer.length;
+    const add = (list_, sizes) => { // little-endian numbers: [value, bytes]
+        const view = new DataView(new ArrayBuffer(sizes.reduce((n, [, size]) => n + size, 0)));
+        let at = 0;
+        sizes.forEach(([value, size]) => {
+            view[size === 2 ? 'setUint16' : 'setUint32'](at, value, true);
+            at += size;
+        });
+        list_.push(view);
+        return at;
     };
-    try {
-        for (const entry of entries) {
-            const name = Buffer.from(entry.name, 'utf8');
-            let {method, crc, size} = entry;
-            let body;
-            if (entry.raw) {
-                body = entry.raw();
-            } else {
-                const data = entry.data();
-                const packed = deflateRawSync(data);
-                [method, body] = packed.length < data.length ? [8, packed] : [0, data];
-                [crc, size] = [crc32(data), data.length];
-            }
-            const head = Buffer.alloc(26);
-            head.writeUInt16LE(20, 0);
-            head.writeUInt16LE(0x0800, 2); // names are UTF-8
-            head.writeUInt16LE(method, 4);
-            head.writeUInt16LE(0, 6);
-            head.writeUInt16LE(0x21, 8);
-            head.writeUInt32LE(crc, 10);
-            head.writeUInt32LE(body.length, 14);
-            head.writeUInt32LE(size, 18);
-            head.writeUInt16LE(name.length, 22);
-            const extra = Buffer.alloc(14);
-            extra.writeUInt32LE(offset, 10);
-            central.push(Buffer.concat([Buffer.from([0x50, 0x4B, 1, 2, 20, 0]), head, extra, name]));
-            write(Buffer.concat([Buffer.from([0x50, 0x4B, 3, 4]), head, name]));
-            write(body);
-            if (offset > 0xFFFFFFFF) {
-                fail('One zip would be over 4 GB. Choose a smaller size for each zip.');
-            }
+    for (const entry of entries) {
+        const name = encode(entry.name);
+        let {method, crc, size} = entry;
+        let body;
+        if (entry.raw) {
+            body = await entry.raw();
+        } else {
+            const data = await entry.data();
+            const packed = await squeeze(data, new CompressionStream('deflate-raw'));
+            [method, body] = packed.length < data.length ? [8, packed] : [0, data];
+            [crc, size] = [crc32(data), data.length];
         }
-        const start = offset;
-        central.forEach(write);
-        const end = Buffer.alloc(22);
-        end.writeUInt32LE(0x06054B50, 0);
-        end.writeUInt16LE(central.length, 8);
-        end.writeUInt16LE(central.length, 10);
-        end.writeUInt32LE(offset - start, 12);
-        end.writeUInt32LE(start, 16);
-        write(end);
-    } finally {
-        closeSync(fd);
+        // 0x0800 means that names are UTF-8.
+        const shared = [[20, 2], [0x0800, 2], [method, 2], [0, 2], [0x21, 2], [crc, 4], [body.length, 4], [size, 4], [name.length, 2], [0, 2]];
+        add(central, [[0x02014B50, 4], [20, 2], ...shared, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]);
+        central.push(name);
+        offset += add(parts, [[0x04034B50, 4], ...shared]) + name.length + body.length;
+        parts.push(name, new Blob([body]));
+        if (offset > 0xFFFFFFFF) {
+            fail('One zip would be over 4 GB. Choose a smaller size for each zip.');
+        }
     }
+    const dir = new Blob(central);
+    const end = [];
+    add(end, [[0x06054B50, 4], [0, 2], [0, 2], [entries.length, 2], [entries.length, 2], [dir.size, 4], [offset, 4], [0, 2]]);
+    return new Blob([...parts, dir, ...end], {type: 'application/zip'});
 }
 
 // Files go into zips in order. A new zip starts when the next file does not fit.
@@ -330,11 +431,10 @@ const FILE_TYPES = {
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/rtf': 'rtf', 'text/plain': 'txt',
     'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/xml': 'xml', 'application/atom+xml': 'xml'
 };
-const CONVERT = ['image/heic', 'image/heif', 'image/avif', 'image/tiff']; // Ghost does not take these as images
 const folderFor = mime => (IMAGE_TYPES[mime] ? 'images' : MEDIA_TYPES[mime] ? 'media' : FILE_TYPES[mime] ? 'files' : null);
 
 function sniff(b) {
-    const ascii = (from, to) => b.subarray(from, to).toString('latin1');
+    const ascii = (from, to) => String.fromCharCode(...b.subarray(from, to));
     if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) {
         return 'image/jpeg';
     }
@@ -366,115 +466,117 @@ function sniff(b) {
     if (ascii(0, 4) === 'OggS') {
         return 'audio/ogg';
     }
-    return /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(ascii(0, 2000)) ? 'image/svg+xml' : null;
+    return /^\s*(<\?xml[^>]*>\s*)?(<\!--[\s\S]*?-->\s*)*(<\!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(ascii(0, 2000)) ? 'image/svg+xml' : null;
 }
 
-// sips comes with macOS. Without it, these images are reported and left alone.
-async function toJpeg(data, mime) {
-    const sips = process.env.SIPS_PATH || '/usr/bin/sips';
-    if (!existsSync(sips)) {
-        throw new Error('Ghost does not accept ' + mime + ' images, and converting them needs a Mac');
-    }
-    const from = join(TMP, randomUUID() + '.' + mime.slice(6));
-    const to = from + '.jpg';
-    try {
-        writeFileSync(from, data);
-        await new Promise((resolve, reject) => {
-            execFile(sips, ['-s', 'format', 'jpeg', from, '--out', to], {timeout: 60000}, err => (err ? reject(new Error('The ' + mime + ' image could not be converted')) : resolve()));
-        });
-        const out = readFileSync(to);
-        if (sniff(out) !== 'image/jpeg') {
-            throw new Error('The ' + mime + ' image could not be converted');
-        }
-        return out;
-    } finally {
-        rmSync(from, {force: true});
-        rmSync(to, {force: true});
-    }
-}
-
-// Follows redirects itself, because some sites only serve media if you send back the cookies they set.
+// Web pages can only read files from sites that allow it, so many downloads from other sites fail here.
 async function download(url, maxBytes = Infinity) {
-    const cookies = new Map();
-    let current = url;
-    for (let hop = 0; hop < 10; hop += 1) {
-        let res;
-        try {
-            res = await fetch(current, {
-                redirect: 'manual',
-                signal: AbortSignal.timeout(60000),
-                headers: {'User-Agent': 'Mozilla/5.0 (compatible; GCTools/1.0)', Accept: '*/*', ...(cookies.size && {Cookie: [...cookies.values()].join('; ')})}
-            });
-        } catch (err) {
-            throw new Error('Could not download it: ' + (err.cause?.message || err.message));
-        }
-        for (const line of res.headers.getSetCookie()) {
-            const pair = line.split(';')[0].trim();
-            cookies.set(pair.split('=')[0], pair);
-        }
-        if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
-            const next = new URL(res.headers.get('location'), current);
-            if (!/^https?:$/.test(next.protocol)) {
-                throw new Error('It redirects to an address that is not a web page');
-            }
-            if (next.host !== new URL(current).host) {
-                cookies.clear();
-            }
-            current = next.href;
-            continue;
-        }
-        if (!res.ok) {
-            throw new Error('The other site answered with HTTP ' + res.status);
-        }
-        const parts = [];
-        let size = 0;
-        for await (const part of res.body) {
-            size += part.length;
-            if (size > maxBytes) {
-                throw new Error('It is larger than the size limit');
-            }
-            parts.push(part);
-        }
-        let data = Buffer.concat(parts);
-        let mime = sniff(data) || (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if (CONVERT.includes(mime)) {
-            data = await toJpeg(data, mime);
-            mime = 'image/jpeg';
-        }
-        if (!folderFor(mime)) {
-            throw new Error('Unsupported file type: ' + (mime || 'unknown'));
-        }
-        return {data, mime, ext: {...IMAGE_TYPES, ...MEDIA_TYPES, ...FILE_TYPES}[mime]};
+    let res;
+    try {
+        res = await fetch(url, {credentials: 'omit', signal: AbortSignal.timeout(60000)});
+    } catch (err) {
+        throw new Error(err.name === 'TimeoutError' ? 'The other site took too long to answer' : 'The other site does not let web pages download this file, or the file is gone');
     }
-    throw new Error('Too many redirects');
+    if (!res.ok) {
+        throw new Error('The other site answered with HTTP ' + res.status);
+    }
+    const parts = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        size += part.value.length;
+        if (size > maxBytes) {
+            reader.cancel();
+            throw new Error('It is larger than the size limit');
+        }
+        parts.push(part.value);
+    }
+    const data = await bytesOf(new Blob(parts));
+    const mime = sniff(data) || (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!folderFor(mime)) {
+        throw new Error('Ghost does not accept this type of file: ' + (mime || 'unknown'));
+    }
+    return {data, mime, ext: {...IMAGE_TYPES, ...MEDIA_TYPES, ...FILE_TYPES}[mime]};
 }
+
+// ---------- what this browser remembers ----------
+// "settings" holds the login. "runs" and "records" hold the backups that Undo reads.
+
+let database = null;
+function openDatabase() {
+    database ||= new Promise((resolve, reject) => {
+        const request = indexedDB.open('ghost-admin-tools', 1);
+        request.onupgradeneeded = () => {
+            request.result.createObjectStore('settings');
+            request.result.createObjectStore('runs', {keyPath: 'name'});
+            request.result.createObjectStore('records', {autoIncrement: true}).createIndex('run', 'run');
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('The browser storage is busy'));
+    });
+    return database;
+}
+// Resolves only once the browser has really stored the change.
+async function storage(names_, mode, work) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(names_, mode, {durability: 'strict'});
+        const request = work(...[names_].flat().map(n => tx.objectStore(n)));
+        tx.oncomplete = () => resolve(request?.result);
+        tx.onerror = () => reject(tx.error || request?.error);
+        tx.onabort = () => reject(tx.error || new Error('The browser could not save this'));
+    });
+}
+const backupFiles = async () => (await storage('runs', 'readonly', s => s.getAll()).catch(() => [])).sort((a, b) => (a.date < b.date ? 1 : -1))
+    .map(run => ({...run, id: run.tool, tool: TOOLS.find(t => t.id === run.tool)?.name || run.tool}));
+async function backupText(name) {
+    const run = await storage('runs', 'readonly', s => s.get(name)) || fail('That backup no longer exists.');
+    const rows = await storage('records', 'readonly', s => s.index('run').getAll(name));
+    return [pick(run, ['tool', 'site', 'date']), ...rows.map(r => r.entry)].map(r => JSON.stringify(r)).join('\n') + '\n';
+}
+const deleteBackup = name => storage(['runs', 'records'], 'readwrite', (runs, records) => {
+    runs.delete(name);
+    records.index('run').openKeyCursor(IDBKeyRange.only(name)).onsuccess = (e) => {
+        if (e.target.result) {
+            records.delete(e.target.result.primaryKey);
+            e.target.result.continue();
+        }
+    };
+});
 
 // ---------- connection ----------
 
 const cleanUrl = url => String(url || '').trim().replace(/\/+$/, '').replace(/\/ghost(\/.*)?$/, '');
 const validKey = key => /^[a-f0-9]+:(?:[a-f0-9]{2})+$/i.test(key);
 
-let config = null; // {url, key, title, version, me}
+let config = null; // {url, keyId, secret, title, version, me}
 
-function savedDetails() {
-    const env = {};
-    if (existsSync(ENV_FILE)) {
-        for (const line of readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
-            const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
-            if (m) {
-                env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
-            }
-        }
-    }
-    return {url: cleanUrl(env.GHOST_URL), key: String(env.GHOST_ADMIN_KEY || '').trim()};
+const savedLogin = () => storage('settings', 'readonly', s => s.get('login')).catch(() => null);
+
+// The secret half of the key is kept in a form that can sign requests but cannot be read back.
+async function readKey(key) {
+    const [keyId, hex] = key.split(':');
+    const secret = Uint8Array.from(hex.match(/../g), b => parseInt(b, 16));
+    return {keyId, secret: await crypto.subtle.importKey('raw', secret, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign'])};
+}
+async function token({keyId, secret}) {
+    const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const now = Math.floor(Date.now() / 1000);
+    const body = [{alg: 'HS256', typ: 'JWT', kid: keyId}, {iat: now, exp: now + 300, aud: '/admin/'}].map(o => b64(encode(JSON.stringify(o)))).join('.');
+    return body + '.' + b64(new Uint8Array(await crypto.subtle.sign('HMAC', secret, encode(body))));
 }
 
-function token(key) {
-    const [id, secret] = key.split(':');
-    const b64 = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
-    const now = Math.floor(Date.now() / 1000);
-    const body = b64({alg: 'HS256', typ: 'JWT', kid: id}) + '.' + b64({iat: now, exp: now + 300, aud: '/admin/'});
-    return body + '.' + createHmac('sha256', Buffer.from(secret, 'hex')).update(body).digest('base64url');
+// Browsers do not say why a request failed. A request without a login, whose answer stays hidden, shows if the site is there at all.
+async function whyUnreachable(url) {
+    const there = await fetch(url + '/ghost/api/admin/site/', {mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000)}).then(() => true, () => false);
+    if (!there) {
+        return 'Could not reach ' + url + '. Check the address and your connection.';
+    }
+    if (location.protocol === 'file:') {
+        return url + ' is online, but it refused this page because it was opened as a file. Your key was not checked. On a Mac, double-click "Ghost Admin Tools.command" to open it the right way.';
+    }
+    return url + ' is online, but it refused this page. Your key was not checked. Use the "API URL" from your integration in Ghost, and open this page from a localhost address.';
 }
 
 async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {}, to = config) {
@@ -484,24 +586,21 @@ async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {
         try {
             res = await fetch(to.url + base + path, {
                 method,
-                redirect: 'manual',
+                credentials: 'omit',
+                cache: 'no-store',
                 signal: AbortSignal.timeout(120000),
                 headers: {
-                    ...(base === '/ghost/api/admin' && {Authorization: 'Ghost ' + token(to.key)}),
-                    'Accept-Version': 'v6.0',
+                    ...(base === '/ghost/api/admin' && {Authorization: 'Ghost ' + await token(to)}),
                     ...(body && !isForm && {'Content-Type': 'application/json'})
                 },
                 body: body && !isForm ? JSON.stringify(body) : body
             });
         } catch (err) {
-            throw new HttpError(502, 'Could not reach ' + to.url + ': ' + (err.cause?.message || err.message));
+            throw new HttpError(502, err.name === 'TimeoutError' ? to.url + ' took too long to answer.' : await whyUnreachable(to.url));
         }
         if (res.status === 429 && attempt < 4) {
             await sleep(Math.min(Number(res.headers.get('retry-after')) || attempt * 2, 30) * 1000);
             continue;
-        }
-        if (res.status >= 300 && res.status < 400) {
-            throw new HttpError(502, 'Ghost redirected to ' + res.headers.get('location') + '. Use the exact address you use for Ghost Admin.');
         }
         if (res.status === 204) {
             return {};
@@ -514,17 +613,22 @@ async function ghost(path, {method = 'GET', body, base = '/ghost/api/admin'} = {
             throw err;
         }
         if (!json) {
-            throw new HttpError(502, 'Ghost did not return JSON. Check the blog address.');
+            throw new HttpError(502, 'Ghost did not return JSON. Check the address. It should be the "API URL" from your integration in Ghost.');
         }
         return json;
     }
 }
 
+// Takes {url, key} from the form, or the login that was saved before.
 async function connect(input) {
     const url = cleanUrl(input.url);
-    const next = {url: url && !/^https?:\/\//.test(url) ? 'https://' + url : url, key: String(input.key || '').trim()};
-    if (!/^https?:\/\/[^\s/]+\S*$/.test(next.url) || !validKey(next.key)) {
+    const next = {url: url && !/^https?:\/\//.test(url) ? 'https://' + url : url, ...pick(input, ['keyId', 'secret'])};
+    const key = String(input.key || '').trim();
+    if (!/^https?:\/\/[^\s/]+\S*$/.test(next.url) || !(next.secret || validKey(key))) {
         fail('Check both boxes. The key is two groups of letters and numbers with a colon between them. The Content API key will not work.');
+    }
+    if (!next.secret) {
+        Object.assign(next, await readKey(key));
     }
     await ghost('/posts/?limit=1&fields=id', {}, next); // only accept details that work
     const {site} = await ghost('/site/', {}, next);
@@ -537,9 +641,12 @@ async function connect(input) {
     });
     const user = me?.users?.[0];
     config = {...next, title: site.title, version: site.version, me: user ? {id: user.id, name: user.name, role: user.roles?.[0]?.name} : null};
-    if (input.remember) {
-        writeFileSync(ENV_FILE, 'GHOST_URL=' + next.url + '\nGHOST_ADMIN_KEY=' + next.key + '\n', {mode: 0o600});
-        chmodSync(ENV_FILE, 0o600);
+    if (input.key) {
+        await storage('settings', 'readwrite', s => (input.remember ? s.put(pick(next, ['url', 'keyId', 'secret']), 'login') : s.delete('login'))).catch(() => {
+            if (input.remember) {
+                config.unsaved = true;
+            }
+        });
     }
 }
 
@@ -590,19 +697,19 @@ async function edit(job, kind, id, change, {query = ''} = {}) {
     }
     // Undo also needs the tiers that go with "Specific tiers", and the date that goes with a status.
     const keys = new Set([...Object.keys(fields), ...(fields.visibility && fresh.visibility === 'tiers' ? ['tiers'] : []), ...(fields.status ? ['published_at'] : [])]);
-    job.record({op: 'edit', kind, id, title: fresh.title || fresh.name || fresh.email, before: forBackup(fresh, [...keys])});
+    await job.record({op: 'edit', kind, id, title: fresh.title || fresh.name || fresh.email, before: forBackup(fresh, [...keys])});
     const body = {...fields, ...(fresh.updated_at && kind !== 'members' && {updated_at: fresh.updated_at})};
     const params = new URLSearchParams(query);
     if (fields.lexical) {
         params.set('save_revision', 'true');
     }
     const saved = (await ghost('/' + kind + '/' + id + '/?' + params, {method: 'PUT', body: {[kind]: [body]}}))[kind][0];
-    job.record({op: 'edited', kind, id, updated_at: saved.updated_at});
+    await job.record({op: 'edited', kind, id, updated_at: saved.updated_at});
     return saved;
 }
 async function create(job, kind, data, query = '') {
     const saved = (await ghost('/' + kind + '/' + query, {method: 'POST', body: {[kind]: [data]}}))[kind][0];
-    job.record({op: 'created', kind, id: saved.id, title: saved.title || saved.name, updated_at: saved.updated_at});
+    await job.record({op: 'created', kind, id: saved.id, title: saved.title || saved.name, updated_at: saved.updated_at});
     return saved;
 }
 async function destroy(job, kind, id, check) {
@@ -611,9 +718,9 @@ async function destroy(job, kind, id, check) {
     if (reason) {
         throw new Skip(reason);
     }
-    job.record({op: 'delete', kind, id, title: fresh.title || fresh.name, before: forBackup(fresh)});
+    await job.record({op: 'delete', kind, id, title: fresh.title || fresh.name, before: forBackup(fresh)});
     await ghost('/' + kind + '/' + id + '/', {method: 'DELETE'});
-    job.record({op: 'deleted', kind, id});
+    await job.record({op: 'deleted', kind, id});
 }
 
 // The parts of a post that can be sent back to Ghost to make a copy of it.
@@ -749,7 +856,7 @@ async function byKey(kind, key, value, what) {
     const item = (await browse(kind)).find(i => i[key] === value);
     return item || fail('That ' + what + ' no longer exists in Ghost. Press "Reload lists" and choose again.');
 }
-const csvRows = (o, field = 'csv') => parseCSV(readFileSync(need(o[field], 'Choose a CSV file first.').path, 'utf8'));
+const csvRows = (o, field = 'csv') => parseCSV(need(o[field], 'Choose a CSV file first.').text);
 function needColumns(rows, columns) {
     if (!rows.length) {
         fail('The CSV file has no rows under its header.');
@@ -1437,6 +1544,7 @@ tool('Posts and pages', 'set-canonical-url', 'Set canonical URLs', 'Tell search 
 });
 
 tool('Posts and pages', 'inline-media', 'Bring media into Ghost', 'Download images, audio, video and files that your posts load from other sites, upload them to Ghost, and update the posts.', {
+    warn: 'Many sites do not let web pages download their files. Those files are listed as failed and left as they are.',
     fields: [
         {k: 'domains', t: 'text', l: 'Only from these domains', h: 'Such as cdn.example.com, images.example.com. When you name domains, links and HTML cards are checked too.'},
         F.type('all'), ...FILTERS, ...DATES,
@@ -1526,7 +1634,7 @@ tool('Posts and pages', 'page-to-post', 'Turn pages into posts', 'Copy each page
                     await destroy(j, 'pages', p.id);
                     if (post.slug !== page.slug) {
                         const saved = await ghost('/posts/' + post.id + '/', {method: 'PUT', body: {posts: [{slug: page.slug, updated_at: post.updated_at}]}});
-                        j.record({op: 'edited', kind: 'posts', id: post.id, updated_at: saved.posts[0].updated_at});
+                        await j.record({op: 'edited', kind: 'posts', id: post.id, updated_at: saved.posts[0].updated_at});
                     }
                 }
             }))
@@ -1557,7 +1665,7 @@ const JSON_FIELDS = [
 function readExport(file, need_ = ['posts']) {
     let json;
     try {
-        json = JSON.parse(readFileSync(need(file, 'Choose a JSON file first.').path, 'utf8'));
+        json = JSON.parse(need(file, 'Choose a JSON file first.').text);
     } catch (err) {
         if (err instanceof HttpError) {
             throw err;
@@ -1583,7 +1691,7 @@ tool('Import, export and reports', 'update-posts-from-json', 'Update posts from 
         {k: 'slug', t: 'text', l: 'Only the post with this slug'}
     ],
     async plan(job, o) {
-        const raw = parsed(readFileSync(need(o.json, 'Choose a JSON file first.').path, 'utf8'));
+        const raw = parsed(need(o.json, 'Choose a JSON file first.').text);
         // Also takes the file that "Export posts" makes, where tags and authors are inside each post.
         const data = Array.isArray(raw?.posts) ? {posts: raw.posts} : readExport(o.json).data;
         let chosen = list(o.fields);
@@ -1999,7 +2107,7 @@ function labelItems(members, label, size, title) {
             if (!without.length) {
                 throw new Skip('They all have this label already');
             }
-            j.record({op: 'label', kind: 'members', label: {id: label.id, name: label.name}, ids: without, title: plural(without.length, 'member') + ' labelled "' + label.name + '"'});
+            await j.record({op: 'label', kind: 'members', label: {id: label.id, name: label.name}, ids: without, title: plural(without.length, 'member') + ' labelled "' + label.name + '"'});
             const {bulk} = await ghost('/members/bulk/?' + new URLSearchParams({filter: 'id:' + inList(without)}), {method: 'PUT', body: {bulk: {action: 'addLabel', meta: {label: {id: label.id}}}}});
             const done = bulk?.meta?.stats?.successful ?? without.length;
             if (done !== without.length) {
@@ -2344,13 +2452,13 @@ tool('Staff', 'update-staff-bio', 'Add staff bios from a CSV', 'Fill in empty st
 const megabytes = value => (Number(value) > 0 ? Number(value) * 1000000 : fail('The size must be more than 0.'));
 const sizeText = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1000)) + ' KB');
 const MAX_ZIP = {k: 'max', t: 'number', l: 'Largest size of each zip, in MB', d: 100, min: 1, h: 'Counts the files before they are compressed. A single bigger file gets its own zip.'};
-function zipChunks(job, files, base, max, pad) {
+async function zipChunks(job, files, base, max, pad) {
     const chunks = chunkFiles(files, max);
-    chunks.forEach((files_, i) => {
+    for (const [i, files_] of chunks.entries()) {
         job.check();
         job.status('Writing zip ' + (i + 1) + ' of ' + chunks.length);
-        job.file(base + '_' + pad(i, chunks.length) + '.zip', path => writeZip(path, files_));
-    });
+        job.file(base + '_' + pad(i, chunks.length) + '.zip', await writeZip(files_));
+    }
     return {items: [], done: true, found: files.length, note: plural(files.length, 'file') + ' (' + sizeText(files.reduce((n, f) => n + f.size, 0)) + ') in ' + plural(chunks.length, 'zip') + '.'};
 }
 
@@ -2365,10 +2473,10 @@ tool('Files', 'zip-create', 'Create zips from a folder', 'Turn a folder of image
         }
         const files = need(o.files, 'Choose a folder with files in it.').map((f) => {
             const parts = f.name.split('/');
-            return {root: parts[0], path: parts.slice(1).join('/') || parts[0], size: f.size, from: f.path};
+            return {root: parts[0], path: parts.slice(1).join('/') || parts[0], size: f.size, file: f.file};
         }).filter(f => !isHidden(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1));
         need(files, 'That folder only has hidden files.');
-        return zipChunks(job, files.map(f => ({name: (inside ? inside + '/' : '') + f.path, size: f.size, data: () => readFileSync(f.from)})), files[0].root, max, i => String(i));
+        return zipChunks(job, files.map(f => ({name: (inside ? inside + '/' : '') + f.path, size: f.size, data: () => bytesOf(f.file)})), files[0].root, max, i => String(i));
     }
 });
 
@@ -2377,15 +2485,13 @@ tool('Files', 'zip-split', 'Split a zip', 'Split one large zip into smaller ones
     async plan(job, o) {
         const file = need(o.zip, 'Choose a zip file first.');
         const max = megabytes(o.max);
-        const zip = readZip(file.path);
-        try {
-            const entries = zip.entries.filter(e => !isHidden(e.name) && !e.name.startsWith('__MACOSX/'));
-            need(entries, 'There are no files in that zip.');
-            entries.forEach(e => e.data()); // stop if anything in it is damaged
-            return zipChunks(job, entries, file.name.replace(/\.zip$/i, ''), max, (i, n) => String(i + 1).padStart(String(n).length, '0'));
-        } finally {
-            zip.close();
+        const entries = (await readZip(file.file)).filter(e => !isHidden(e.name) && !e.name.startsWith('__MACOSX/'));
+        need(entries, 'There are no files in that zip.');
+        for (const entry of entries) {
+            job.check();
+            await entry.data(); // stop if anything in it is damaged
         }
+        return zipChunks(job, entries, file.name.replace(/\.zip$/i, ''), max, (i, n) => String(i + 1).padStart(String(n).length, '0'));
     }
 });
 
@@ -2428,7 +2534,7 @@ tool('Files', 'json-clean', 'Clean a Ghost export', 'Remove settings, tiers and 
         ['posts_meta', 'posts_tags', 'posts_authors'].filter(k => data[k]).forEach((k) => {
             data[k] = data[k].filter(r => ids.has(r.post_id));
         });
-        data.users = data.users.map(u => ({...u, id: u.id || 'temp-id-' + randomBytes(6).toString('hex')}));
+        data.users = data.users.map(u => ({...u, id: u.id || 'temp-id-' + randomHex(6)}));
         const writes = new Map();
         const add = (id, n = 1) => id && writes.set(id, (writes.get(id) || 0) + n);
         (data.posts_authors || []).forEach(r => add(r.author_id));
@@ -2492,6 +2598,7 @@ const ASSET_BLOCKED = [
 const ASSET_TOKEN = /(?:https?:\/\/|__GHOST_URL__\/content\/(?:images|media|files)\/)[^\s"'<>\\)]+/gi;
 
 tool('Files', 'fetch-assets', 'Download media for a Ghost export', 'Find the images, audio, video and files that a Ghost export loads from the web. Download them into a zip with an updated export, ready to import.', {
+    warn: 'Many sites do not let web pages download their files. Those files are listed as failed and left as they are.',
     writes: false, offline: true,
     fields: [
         F.json,
@@ -2571,19 +2678,18 @@ tool('Files', 'fetch-assets', 'Download media for a Ghost export', 'Find the ima
                         path = 'content/' + folderFor(mime) + '/' + [...folders, base + (n > 1 ? '-' + n : '') + '.' + ext].join('/').slice(-220);
                     }
                     taken.add(path.toLowerCase());
-                    const local = join(TMP, randomUUID());
-                    writeFileSync(local, bytes);
+                    const copy = new Blob([bytes]);
                     stored.set(url, path);
-                    files.push({name: path, size: bytes.length, data: () => readFileSync(local)});
+                    files.push({name: path, size: bytes.length, data: () => bytesOf(copy)});
                     return {note: sizeText(bytes.length)};
                 }
             }))
         };
-        plan.after = (j) => {
+        plan.after = async (j) => {
             visit(raw => (stored.has(web(raw)) ? '__GHOST_URL__/' + stored.get(web(raw)) : raw));
-            const out = Buffer.from(JSON.stringify(json, null, 4));
+            const out = encode(JSON.stringify(json, null, 4));
             const base = o.json.name.replace(/\.json$/i, '');
-            j.file(base + '-with-media.zip', path => writeZip(path, [{name: base + '.json', size: out.length, data: () => out}, ...files]));
+            j.file(base + '-with-media.zip', await writeZip([{name: base + '.json', size: out.length, data: () => out}, ...files]));
             j.log('Addresses of files that could not be downloaded were left as they were.');
         };
         return plan;
@@ -2696,7 +2802,7 @@ function placeholders(job) {
         image: (key, width = 1200, height = 800) => once(key, async () => ({...await keep('images', 'https://picsum.photos/seed/' + encodeURIComponent(key) + '/' + width + '/' + height + '.jpg', key + '.jpg', {ref: key}), width, height})),
         media: type => once(type, async () => ({...await keep('media', 'https://lorem.media/' + type, type === 'audio' ? 'audio.mp3' : 'video.mp4', {purpose: type}), mime: type === 'audio' ? 'audio/mpeg' : 'video/mp4'})),
         file: () => once('file', async () => {
-            const bytes = Buffer.from('Placeholder document made by Ghost Admin Tools.\n');
+            const bytes = encode('Placeholder document made by Ghost Admin Tools.\n');
             return {url: await upload('files', 'placeholder.txt', bytes, 'text/plain'), size: bytes.length};
         })
     };
@@ -2835,7 +2941,7 @@ tool('Demo content', 'seed-demo', 'Build a demo site', 'Fill an empty test site 
             state.author = same || null;
             if (!same) {
                 items.push({title: 'Author: ' + name, detail: email + ' · ' + o.authorRole, async run(j) {
-                    const person = {id: randomBytes(12).toString('hex'), name, slug, email, roles: [o.authorRole], profile_image: (await pictures(j).image('author-' + slug, 500, 500)).url, bio: sentence()};
+                    const person = {id: randomHex(12), name, slug, email, roles: [o.authorRole], profile_image: (await pictures(j).image('author-' + slug, 500, 500)).url, bio: sentence()};
                     const file = JSON.stringify({meta: {exported_on: Date.now(), version: '5.0.0'}, data: {users: [person]}});
                     const form = new FormData();
                     form.append('importfile', new Blob([file], {type: 'application/json'}), 'author.json');
@@ -2856,7 +2962,7 @@ tool('Demo content', 'seed-demo', 'Build a demo site', 'Fill an empty test site 
                     if (!state.author) {
                         throw new Error('Ghost accepted the import, but the author has not appeared after 30 seconds. Check Settings > Staff in Ghost');
                     }
-                    j.record({op: 'created', kind: 'users', id: state.author.id, title: name, updated_at: state.author.updated_at});
+                    await j.record({op: 'created', kind: 'users', id: state.author.id, title: name, updated_at: state.author.updated_at});
                 }});
             }
         }
@@ -2920,13 +3026,13 @@ tool('Demo content', 'seed-demo', 'Build a demo site', 'Fill an empty test site 
             const mine = menu.slice();
             (parsed(settings.navigation) || []).filter(l => l?.url && !mine.some(m => bare(m.url) === bare(l.url) || lower(m.label) === lower(l.label))).forEach(l => menu.push({label: l.label, url: l.url}));
             items.push({title: 'Main menu', detail: menu.map(m => m.label).join(', '), async run(j) {
-                j.record({op: 'edit', kind: 'settings', id: 'navigation', title: 'Main menu', before: {value: settings.navigation}});
+                await j.record({op: 'edit', kind: 'settings', id: 'navigation', title: 'Main menu', before: {value: settings.navigation}});
                 try {
                     await ghost('/settings/', {method: 'PUT', body: {settings: [{key: 'navigation', value: JSON.stringify(menu)}]}});
                 } catch (err) {
                     throw err.status === 403 ? new Error('This needs a staff access token. You can also add these links in Ghost, under Settings > Navigation: ' + menu.map(m => m.label + ' ' + m.url).join(', ')) : err;
                 }
-                j.record({op: 'edited', kind: 'settings', id: 'navigation'});
+                await j.record({op: 'edited', kind: 'settings', id: 'navigation'});
             }});
         }
         return {items, found: items.length};
@@ -2935,26 +3041,16 @@ tool('Demo content', 'seed-demo', 'Build a demo site', 'Fill an empty test site 
 
 // ----- Undo
 
-function backupFiles() {
-    if (!existsSync(BACKUPS)) {
-        return [];
-    }
-    return readdirSync(BACKUPS).filter(f => /^[\w-]+\.jsonl$/.test(f)).sort().reverse().map((name) => {
-        const head = parsed(readFileSync(join(BACKUPS, name), 'utf8').split('\n')[0]) || {};
-        return {name, site: head.site, tool: TOOLS.find(t => t.id === head.tool)?.name || head.tool, date: head.date};
-    });
-}
-
 tool('Undo', 'undo', 'Undo an earlier run', 'Put back what a tool changed or deleted, from the backup it saved.', {
     extra: true,
     warn: 'Deleted posts and tags come back as new copies with new IDs. Comments, view counts and email history do not come back. Deleted staff accounts cannot be restored.',
-    fields: [{k: 'file', t: 'backup', l: 'Run to undo', req: true}],
+    fields: [{k: 'file', t: 'backup', l: 'Run to undo', h: 'Backups are kept in this browser. Clearing its data erases them, so download the ones that matter.'}, {k: 'upload', t: 'file', accept: '.jsonl', l: 'Or use a backup file you downloaded'}],
     async plan(job, o) {
-        const name = need(o.file, 'Choose a run to undo.');
-        if (!backupFiles().some(f => f.name === name)) {
-            fail('That backup no longer exists.');
+        const text_ = o.upload ? o.upload.text : await backupText(need(o.file, 'Choose a run to undo, or a backup file.'));
+        const [head, ...records] = text_.split('\n').filter(Boolean).map(parsed);
+        if (!head?.site || !head.tool) {
+            fail('That is not a backup from this tool.');
         }
-        const [head, ...records] = readFileSync(join(BACKUPS, name), 'utf8').split('\n').filter(Boolean).map(parsed);
         if (head.site !== config.url) {
             fail('That backup is from ' + head.site + ', and you are connected to ' + config.url + '.');
         }
@@ -3038,14 +3134,14 @@ async function tagsNow(tags) {
 
 class Stopped extends Error {}
 
-const outputs = new Map(); // files a tool made, by ID
-const uploads = new Map(); // files chosen in the page, by ID
+const outputs = new Set(); // addresses of the files a tool made
 let running = null;
 let ready = null; // the last preview, waiting for the second button
 
 class Job {
     constructor(toolId, send) {
         this.toolId = toolId;
+        this.memory = null;
         this.send = send;
         this.aborted = false;
     }
@@ -3060,41 +3156,49 @@ class Job {
     log(text_, level = 'info') {
         this.send({type: 'log', text: text_, level});
     }
-    // `data` is the contents, or a function that writes them to a path.
     file(name, data) {
-        const id = randomUUID();
-        const path = join(TMP, id);
-        if (typeof data === 'function') {
-            data(path);
-        } else {
-            writeFileSync(path, data, {mode: 0o600});
-        }
-        const file = {id, name: basename(name), path, size: statSync(path).size};
-        outputs.set(id, file);
-        this.send({type: 'file', id, name: file.name, size: sizeText(file.size)});
+        const blob = data instanceof Blob ? data : new Blob([data], {type: 'application/octet-stream'});
+        const url = URL.createObjectURL(blob);
+        outputs.add(url);
+        this.send({type: 'file', url, name, size: sizeText(blob.size)});
     }
-    record(entry) {
+    // Every write to Ghost waits for this. If the backup cannot be stored, nothing is changed.
+    async record(entry) {
         if (!this.backup) {
-            mkdirSync(BACKUPS, {recursive: true, mode: 0o700});
-            const base = stamp() + '-' + this.toolId;
-            for (let n = 1; !this.backup; n += 1) {
-                const name = base + (n > 1 ? '-' + n : '') + '.jsonl';
-                try {
-                    writeFileSync(join(BACKUPS, name), JSON.stringify({tool: this.toolId, site: config.url, date: new Date().toISOString()}) + '\n', {flag: 'wx', mode: 0o600});
-                    this.backup = name;
-                } catch (err) {
-                    if (err.code !== 'EEXIST') {
-                        throw err;
-                    }
+            await this.startBackup();
+        }
+        if (this.memory) {
+            this.memory.push(entry);
+        } else {
+            await storage('records', 'readwrite', s => s.add({run: this.backup, entry}));
+        }
+    }
+    async startBackup() {
+        const head = {tool: this.toolId, site: config.url, date: new Date().toISOString()};
+        const base = stamp() + '-' + this.toolId;
+        const usable = await openDatabase().then(() => true, () => false);
+        if (!usable) {
+            this.memory = [head];
+            this.backup = base;
+            this.log('This browser window cannot store backups. Download the backup file when this is done, or you will not be able to undo it.', 'warn');
+            return;
+        }
+        for (let n = 1; !this.backup; n += 1) {
+            const name = base + (n > 1 ? '-' + n : '');
+            try {
+                await storage('runs', 'readwrite', s => s.add({name, ...head}));
+                this.backup = name;
+            } catch (err) {
+                if (err?.name !== 'ConstraintError') {
+                    throw new Error('The browser could not store a backup, so nothing was changed. ' + (err?.message || ''));
                 }
             }
         }
-        appendFileSync(join(BACKUPS, this.backup), JSON.stringify(entry) + '\n');
     }
 }
 
-// Only accepts what the form can produce. Files are looked up here, so the page never names a path.
-function readOptions(t, input) {
+// Reads the form. Text files are read here, so the tools can use their contents straight away.
+async function readOptions(t, input) {
     const o = {};
     for (const f of t.fields) {
         const v = input?.[f.k];
@@ -3103,12 +3207,12 @@ function readOptions(t, input) {
         }
         const wrong = () => fail('"' + f.l + '" has a value that does not fit.');
         const strings = x => (Array.isArray(x) && x.every(y => typeof y === 'string') ? x : wrong());
-        const file = x => uploads.get(x?.id) || fail('Choose the file for "' + f.l + '" again.');
+        const text_ = x => x.file.text().catch(() => fail('The file for "' + f.l + '" could not be read. It may have changed, so choose it again.'));
         const known = x => (f.o.some(([key]) => key === x) ? x : wrong());
         if (f.t === 'file') {
-            o[f.k] = file(v);
+            o[f.k] = f.accept === '.zip' ? v : {...v, text: await text_(v)};
         } else if (f.t === 'folder') {
-            o[f.k] = Array.isArray(v) ? v.map(file) : wrong();
+            o[f.k] = v;
         } else if (f.t === 'checks') {
             o[f.k] = strings(v).map(known);
         } else if (f.t === 'check') {
@@ -3126,11 +3230,13 @@ function readOptions(t, input) {
 
 async function preview(t, input, job) {
     ready = null;
-    const plan = {items: [], skipped: [], tables: [], note: '', ...await t.plan(job, readOptions(t, input))};
+    outputs.forEach(url => URL.revokeObjectURL(url));
+    outputs.clear();
+    const plan = {items: [], skipped: [], tables: [], note: '', ...await t.plan(job, await readOptions(t, input))};
     plan.danger = plan.danger ?? Boolean(t.danger);
     const canRun = plan.items.length > 0 || Boolean(plan.allowEmpty);
     if (canRun) {
-        ready = {id: randomUUID(), tool: t, plan};
+        ready = {id: randomHex(16), tool: t, plan};
     }
     job.send({
         type: 'plan', id: canRun ? ready.id : null, items: plan.items.map(i => pick(i, ['title', 'tag', 'link', 'detail', 'off'])), skipped: plan.skipped, tables: plan.tables,
@@ -3171,7 +3277,7 @@ async function apply({plan, tool: t}, exclude, job) {
         results.set(item.id ?? i, result); // reports look items up by their Ghost ID
         job.send({type: 'item', i, ...result});
         if (!t.offline) {
-            await sleep(t.group === 'Staff' ? 200 : 50);
+            await pause(t.group === 'Staff' ? 200 : 50);
         }
     }
     if (stop) {
@@ -3187,43 +3293,28 @@ async function apply({plan, tool: t}, exclude, job) {
             }
         }
     }
-    job.send({type: 'end', ...totals, left: todo.length - results.size, stopped: job.aborted || Boolean(stop), backup: job.backup || ''});
-}
-
-// ---------- web server ----------
-
-const HOSTS = new Set(['localhost:' + PORT, '127.0.0.1:' + PORT]);
-const NONCE = randomBytes(16).toString('base64');
-const CSP = "default-src 'none'; connect-src 'self'; style-src 'nonce-" + NONCE + "'; script-src 'nonce-" + NONCE + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
-async function readJson(req) {
-    const parts = [];
-    let size = 0;
-    for await (const part of req) {
-        size += part.length;
-        if (size > 20e6) {
-            throw new HttpError(413, 'That request is too large.');
-        }
-        parts.push(part);
+    if (job.memory) {
+        job.file(job.backup + '.jsonl', job.memory.map(e => JSON.stringify(e)).join('\n') + '\n');
     }
-    return parsed(Buffer.concat(parts).toString('utf8')) || fail('Bad request.');
+    job.send({type: 'end', ...totals, left: todo.length - results.size, stopped: job.aborted || Boolean(stop), backup: (!job.memory && job.backup) || ''});
 }
+
+// ---------- what the page can ask for ----------
 
 let connecting = null;
 async function state() {
     let problem = '';
-    const saved = savedDetails();
-    if (!config && saved.url && saved.key) {
+    const saved = await savedLogin();
+    if (!config && saved) {
         connecting ||= connect(saved).finally(() => {
             connecting = null;
         });
         await connecting.catch((err) => {
-            problem = 'The saved details did not work. ' + err.message;
+            problem = 'The saved login did not work. ' + err.message;
         });
     }
     return {
-        site: config && {...pick(config, ['url', 'title', 'version']), me: config.me}, saved: Boolean(saved.key), url: config?.url || saved.url, problem,
-        tools: TOOLS.map(t => pick(t, ['id', 'group', 'name', 'desc', 'fields', 'writes', 'offline', 'needs', 'danger', 'warn', 'extra']))
+        site: config && {...pick(config, ['url', 'title', 'version', 'unsaved']), me: config.me}, saved: Boolean(saved), url: config?.url || saved?.url, problem, tools: TOOLS
     };
 }
 
@@ -3243,242 +3334,83 @@ async function meta() {
     };
 }
 
-// Sends one line of JSON for each thing that happens. Closing the page stops the job after the current item.
-async function runJob(res, toolId, work) {
-    if (running) {
-        throw new HttpError(409, 'Another job is still running. Wait for it to finish, or stop it.');
-    }
-    const job = new Job(toolId, (event) => {
-        if (!res.writableEnded && !res.destroyed) {
-            res.write(JSON.stringify(event) + '\n');
+const idle = () => running && fail('Another job is still running. Wait for it to finish, or stop it.');
+
+const ACTIONS = {
+    state,
+    meta: async () => (config ? meta() : {}),
+    backups: async () => (await backupFiles()).filter(b => b.site === config?.url),
+    backupText,
+    async deleteBackup(name) {
+        idle();
+        await deleteBackup(name);
+    },
+    cancel() {
+        if (running) {
+            running.aborted = true;
         }
-    });
+    },
+    async connect(input) {
+        idle();
+        ready = null;
+        await connect(input);
+        return state();
+    },
+    async forget() {
+        idle();
+        ready = null;
+        config = null;
+        await storage('settings', 'readwrite', s => s.delete('login')).catch(() => {});
+        return state();
+    }
+};
+const call = async (name, input) => ACTIONS[name](input);
+
+// Runs a preview or a change. `on` hears about everything that happens.
+async function runJob(name, input, on) {
+    idle();
+    let work;
+    let t;
+    if (name === 'preview') {
+        t = TOOLS.find(x => x.id === input.tool) || fail('Unknown tool.');
+        if (!config && !t.offline) {
+            fail('Connect your blog first.');
+        }
+        work = job => preview(t, input.options, job);
+    } else {
+        const plan = ready?.id === input.plan ? ready : fail('This preview is out of date. Make a new one.');
+        t = plan.tool;
+        if (plan.plan.danger && input.confirm !== 'DELETE') {
+            fail('Type DELETE to confirm.');
+        }
+        if (t.needs === 'staff' && !config?.me) {
+            fail('This tool needs a staff access token.');
+        }
+        ready = null; // each preview can be used once
+        work = job => apply(plan, input.exclude || [], job);
+    }
+    const job = new Job(t.id, on);
     running = job;
-    res.on('close', () => {
-        job.aborted = true;
-    });
-    res.writeHead(200, {'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'});
     try {
         await work(job);
     } catch (err) {
         if (!(err instanceof HttpError) && !(err instanceof Stopped)) {
             console.error(err);
         }
-        job.send({type: 'error', text: err instanceof Stopped ? 'Stopped. Nothing was changed.' : err.message, backup: job.backup || ''});
+        on({type: 'error', text: err instanceof Stopped ? 'Stopped. Nothing was changed.' : err.message, backup: job.backup || ''});
     } finally {
         running = null;
-        res.end();
     }
 }
 
-async function handle(req, res) {
-    if (!HOSTS.has(req.headers.host)) {
-        throw new HttpError(403, 'Open this tool at http://localhost:' + PORT);
-    }
-    const url = new URL(req.url, 'http://localhost');
-    const send = (data) => {
-        res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'});
-        res.end(JSON.stringify(data));
-    };
-    if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP});
-        return res.end(PAGE.replaceAll('NONCE', NONCE));
-    }
-    const file = req.method === 'GET' && url.pathname.match(/^\/api\/file\/([\w-]+)$/);
-    if (file) {
-        const {name, path, size} = outputs.get(file[1]) || (() => {
-            throw new HttpError(404, 'That file is gone. Run the tool again.');
-        })();
-        res.writeHead(200, {
-            'Content-Type': 'application/octet-stream', 'Content-Length': size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-            'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))
-        });
-        return pipeline(createReadStream(path), res).catch(() => {});
-    }
-    // Other sites can make a browser send requests here, but not with this header and origin.
-    if (req.method !== 'POST' || req.headers['x-gctools'] !== '1' || !HOSTS.has((req.headers.origin || '').replace(/^http:\/\//, ''))) {
-        throw new HttpError(req.method === 'POST' ? 403 : 404, req.method === 'POST' ? 'Request came from another site.' : 'Not found.');
-    }
-    if (url.pathname === '/api/upload') {
-        const id = randomUUID();
-        const path = join(TMP, id);
-        await pipeline(req, createWriteStream(path, {mode: 0o600}));
-        const name = url.searchParams.get('name') || 'file';
-        uploads.set(id, {name, path, size: statSync(path).size});
-        return send({id, name, size: uploads.get(id).size});
-    }
-    const body = await readJson(req);
-    if (url.pathname === '/api/state') {
-        return send(await state());
-    }
-    if (url.pathname === '/api/cancel') {
-        if (running) {
-            running.aborted = true;
-        }
-        return send({});
-    }
-    if (url.pathname === '/api/connect' || url.pathname === '/api/forget') {
-        if (running) {
-            throw new HttpError(409, 'Wait for the current job to finish, or stop it.');
-        }
-        ready = null;
-        if (url.pathname === '/api/connect') {
-            await connect(body);
-        } else {
-            config = null;
-            rmSync(ENV_FILE, {force: true});
-        }
-        return send(await state());
-    }
-    if (url.pathname === '/api/backups') {
-        return send(backupFiles().filter(b => b.site === config?.url));
-    }
-    if (url.pathname === '/api/meta') {
-        return send(config ? await meta() : {});
-    }
-    if (url.pathname === '/api/preview') {
-        const t = TOOLS.find(x => x.id === body.tool) || fail('Unknown tool.');
-        if (!config && !t.offline) {
-            fail('Connect your blog first.');
-        }
-        return runJob(res, t.id, job => preview(t, body.options, job));
-    }
-    if (url.pathname === '/api/apply') {
-        if (!ready || ready.id !== body.plan) {
-            throw new HttpError(409, 'This preview is out of date. Make a new one.');
-        }
-        const exclude = Array.isArray(body.exclude) ? body.exclude : [];
-        if (ready.plan.danger && body.confirm !== 'DELETE') {
-            fail('Type DELETE to confirm.');
-        }
-        if (ready.tool.needs === 'staff' && !config?.me) {
-            fail('This tool needs a staff access token.');
-        }
-        return runJob(res, ready.tool.id, (job) => {
-            const plan = ready;
-            ready = null; // each preview can be used once
-            return apply(plan, exclude, job);
-        });
-    }
-    throw new HttpError(404, 'Not found.');
-}
-
-// ---------- the page ----------
-// Kept in String.raw, so the script below cannot use backticks or template strings.
-
-const PAGE = String.raw`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ghost admin tools</title>
-<style nonce="NONCE">
-:root{--bg:#0d0d0d;--surface:#161616;--raised:#1e1e1e;--border:#2a2a2a;--line:#5c5c5c;--accent:#e8ff47;--accent-dim:rgba(232,255,71,.12);--text:#f0f0f0;--muted:#9a9a9a;--danger:#ff6b6b;--success:#47ff9b;--warn:#ffc857;--purple:#a3a3ff;--radius:6px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
-*{box-sizing:border-box;margin:0;padding:0}
-[hidden]{display:none!important}
-body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
-button,input,select,textarea{font:inherit;color:inherit}
-a{color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-header{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;padding:14px 24px;border-bottom:1px solid var(--border)}
-header h1{font-size:18px;font-weight:700}
-header .site{color:var(--muted);font-size:14px;flex:1;min-width:0;overflow-wrap:anywhere}
-.layout{display:grid;grid-template-columns:270px minmax(0,1fr);align-items:start}
-nav{position:sticky;top:0;height:100vh;overflow:auto;padding:16px 12px 40px 16px;border-right:1px solid var(--border)}
-nav h2{font-size:13px;font-weight:600;color:var(--muted);margin:16px 8px 4px}
-nav button.tool{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--radius);padding:6px 8px;cursor:pointer;font-size:14px}
-nav button.tool:hover{background:var(--raised)}
-nav button.tool[aria-current=page]{background:var(--accent-dim);color:var(--accent)}
-main{padding:24px 28px 80px;max-width:980px;width:100%}
-main h2{font-size:22px;line-height:1.25}
-.lead{color:var(--muted);margin:6px 0 20px;max-width:65ch}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
-.card h3{font-size:16px;margin-bottom:12px}
-.field{margin-bottom:16px;border:0;min-width:0}
-.field>label,.field>legend,.label{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
-.hint{color:var(--muted);font-size:13px;margin-top:4px;max-width:65ch}
-input[type=text],input[type=password],input[type=search],input[type=number],input[type=date],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;min-height:40px}
-input[type=number],input[type=date]{max-width:200px}
-textarea{min-height:90px;font-family:var(--mono);font-size:13px}
-input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none;margin-top:3px}
-.tick{display:flex;gap:9px;align-items:flex-start;cursor:pointer;font-size:14px}
-.field>.tick{display:flex;font-weight:400;margin:0}
-.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 16px}
-.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 20px}
-details.more{border-top:1px solid var(--border);padding-top:12px;margin:4px 0 16px}
-details.more summary{cursor:pointer;font-size:14px;color:var(--muted);margin-bottom:12px}
-.btn{border:1px solid var(--line);background:var(--raised);border-radius:var(--radius);padding:8px 16px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
-.btn:hover{border-color:var(--text)}
-.btn.main{background:var(--accent);border-color:var(--accent);color:#0d0d0d}
-.btn.red{background:var(--danger);border-color:var(--danger);color:#0d0d0d}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.row+.scroll{margin-top:10px}
-th:first-child:empty{width:40px}
-.btn.small{min-height:32px;padding:4px 10px;font-size:13px;font-weight:500}
-.row{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:center}
-.note{border:1px solid var(--border);background:var(--raised);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:14px;max-width:none;overflow-wrap:anywhere}
-.note.warn{border-color:var(--warn);color:var(--warn);background:none}
-.note.bad{border-color:var(--danger);color:var(--danger);background:none}
-.note.good{border-color:var(--success);color:var(--success);background:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-.chips:empty{display:none}
-.chip{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:2px 8px;font-size:13px;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left}
-.options{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);margin-top:6px;background:var(--bg)}
-.option{display:flex;gap:10px;justify-content:space-between;width:100%;border:0;background:none;padding:6px 10px;text-align:left;cursor:pointer;font-size:14px}
-.option:hover{background:var(--raised)}
-.option:focus-visible{outline-offset:-2px}
-.option[aria-pressed=true]{color:var(--accent)}
-.option span:first-child{overflow-wrap:anywhere}
-.option .hint{margin:0;text-align:right;overflow-wrap:anywhere;max-width:50%}
-.empty{padding:8px 10px;color:var(--muted);font-size:13px}
-.scroll{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:14px}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}
-th{position:sticky;top:0;background:var(--raised);font-size:13px;z-index:1}
-td:first-child input{margin-top:2px}
-td .hint{max-width:none}
-.pill{display:inline-block;border:1px solid var(--purple);color:var(--purple);border-radius:4px;font-size:12px;padding:0 6px;margin-right:6px}
-.ok{color:var(--success)}.fail{color:var(--danger)}.skip{color:var(--muted)}
-progress{width:100%;height:8px;accent-color:var(--accent);margin:8px 0}
-.status{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
-.files{list-style:none;margin-bottom:14px}
-.files li{margin-bottom:6px;overflow-wrap:anywhere}
-.logs p{font-size:14px;margin-bottom:4px;overflow-wrap:anywhere}
-.logs .warn{color:var(--warn)}.logs .error{color:var(--danger)}
-.confirm{max-width:240px}
-#menu{display:none}
-@media (max-width:820px){
-  .layout{display:block}
-  #menu{display:inline-block}
-  nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border);display:none}
-  nav.open{display:block}
-  nav button.tool{padding:10px 8px}
-  main{padding:20px 16px 60px}
-  header{padding:12px 16px;gap:8px 12px}
-  header h1{flex:1}
-  header .site{order:1;flex:0 0 100%}
-  #menu{order:0}
-  .card{padding:16px}
-}
-</style>
-</head>
-<body>
-<header>
-  <h1>Ghost admin tools</h1>
-  <div class="site" id="site"></div>
-  <button class="btn small" id="reload" hidden>Reload lists</button>
-  <button class="btn small" id="change" hidden>Change blog</button>
-  <button class="btn small" id="menu" aria-expanded="false">All tools</button>
-</header>
-<div class="layout">
-  <nav id="nav" aria-label="Tools">
-    <input type="search" id="search" placeholder="Search tools" aria-label="Search tools">
-    <div id="tools"></div>
-  </nav>
-  <main id="main" tabindex="-1"></main>
-</div>
-<script nonce="NONCE">
+return {call, runJob};
+})();
+</script>
+<script>
+// ===== The page =====
+(function () {
 'use strict';
+var call = GhostTools.call;
 var S = {site: null, tools: [], meta: {}, backups: []};
 var values = {};
 var current = null;
@@ -3508,41 +3440,6 @@ function link(url, text) {
 }
 function many(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 
-async function post(path, body, raw) {
-  var res;
-  try {
-    res = await fetch(path, {method: 'POST', headers: {'X-GCTools': '1'}, body: raw || JSON.stringify(body || {})});
-  } catch (err) {
-    throw new Error('The tool is not running any more. Start it again, then reload this page.');
-  }
-  if (!res.ok) {
-    var problem = await res.json().catch(function () { return {}; });
-    throw new Error(problem.error || 'Something went wrong (' + res.status + ').');
-  }
-  return res;
-}
-async function call(path, body) { return (await post(path, body)).json(); }
-async function stream(path, body, on) {
-  var res = await post(path, body);
-  var reader = res.body.getReader();
-  var decoder = new TextDecoder();
-  var rest = '';
-  var ended = false;
-  for (;;) {
-    var part = await reader.read();
-    rest += decoder.decode(part.value || new Uint8Array(), {stream: !part.done});
-    var rows = rest.split('\n');
-    rest = rows.pop();
-    rows.filter(Boolean).forEach(function (row) {
-      var event = JSON.parse(row);
-      if (['plan', 'end', 'error'].includes(event.type)) ended = true;
-      on(event);
-    });
-    if (part.done) break;
-  }
-  if (!ended) throw new Error('The connection to the tool was lost before it finished. Check your blog and the backup before you run it again.');
-}
-
 // ----- connecting
 
 function showConnect(problem) {
@@ -3551,7 +3448,7 @@ function showConnect(problem) {
   var url = h('input', {type: 'text', id: 'c-url', placeholder: 'https://example.com', autocomplete: 'url', value: S.url || ''});
   url.value = S.url || '';
   var key = h('input', {type: 'password', id: 'c-key', autocomplete: 'off', spellcheck: 'false'});
-  var remember = h('input', {type: 'checkbox', id: 'c-remember'});
+  var remember = h('input', {type: 'checkbox', id: 'c-remember', checked: true});
   var error = h('div', {class: 'note bad', role: 'alert', hidden: !problem, text: problem || ''});
   var go = h('button', {class: 'btn main', type: 'submit', text: 'Connect'});
   var form = h('form', {class: 'card', onsubmit: async function (e) {
@@ -3559,7 +3456,7 @@ function showConnect(problem) {
     go.disabled = true;
     error.hidden = true;
     try {
-      take(await call('/api/connect', {url: url.value, key: key.value, remember: remember.checked}));
+      take(await call('connect', {url: url.value, key: key.value, remember: remember.checked}));
       await loadMeta();
       home();
     } catch (err) {
@@ -3569,27 +3466,29 @@ function showConnect(problem) {
     go.disabled = false;
   }},
     error,
-    h('div', {class: 'field'}, h('label', {for: 'c-url', text: 'Blog address'}), url),
+    h('div', {class: 'field'}, h('label', {for: 'c-url', text: 'Ghost Admin address (API URL)'}), url,
+      h('p', {class: 'hint', id: 'c-url-h', text: 'Use the "API URL" shown with your key in Settings > Integrations. It is the address you open Ghost Admin at, without /ghost on the end.'}),
+      h('p', {class: 'hint', text: 'This is the same as your normal blog address, unless you set up a separate address for Ghost Admin.'})),
     h('div', {class: 'field'}, h('label', {for: 'c-key', text: 'Staff access token or Admin API key'}), key,
       h('p', {class: 'hint', text: 'A staff access token works with every tool. In Ghost Admin, open your own profile and scroll to the bottom to find it.'}),
       h('p', {class: 'hint', text: 'An Admin API key works with most tools, but cannot change staff or site settings. Find it in Settings > Integrations > Add custom integration.'})),
-    h('div', {class: 'field'}, h('label', {class: 'tick'}, remember, h('span', {text: 'Remember on this computer'})),
-      h('p', {class: 'hint', text: 'Saves the key in a file called .env next to this tool. Anyone who can read that file can change your blog.'})),
-    h('div', {class: 'row'}, go, S.saved || S.site ? h('button', {type: 'button', class: 'btn', text: S.saved ? 'Forget saved details' : 'Disconnect', onclick: async function () {
-      take(await call('/api/forget'));
+    h('div', {class: 'field'}, h('label', {class: 'tick'}, remember, h('span', {text: 'Stay logged in on this browser'})),
+      h('p', {class: 'hint', text: 'Saves the login in this browser. Anyone who can use this browser profile can then change your blog. Opening this page from a different address or folder may log you out.'})),
+    h('div', {class: 'row'}, go, S.saved || S.site ? h('button', {type: 'button', class: 'btn', text: S.saved ? 'Forget saved login' : 'Disconnect', onclick: async function () {
+      take(await call('forget'));
       S.meta = {};
       showConnect();
     }}) : null));
-  $('main').replaceChildren(h('h2', {text: 'Connect your blog'}), h('p', {class: 'lead', text: 'Your key stays on this computer and is only sent to your blog. The file tools marked "works offline" can be used without connecting.'}), form);
+  $('main').replaceChildren(h('h2', {text: 'Connect your blog'}), h('p', {class: 'lead', text: 'Your key stays in this browser. Only a short-lived signature made with it is sent, and only to your blog. The file tools marked "works offline" can be used without connecting.'}), form);
 }
 function take(state) {
   Object.assign(S, state);
-  $('site').textContent = S.site ? S.site.title + ' · ' + S.site.url.replace(/^https?:\/\//, '') + (S.site.me ? ' · ' + S.site.me.name : ' · Admin API key') : 'Not connected';
+  $('site').textContent = S.site ? S.site.title + ' · ' + S.site.url.replace(/^https?:\/\//, '') + (S.site.me ? ' · ' + S.site.me.name : ' · Admin API key') + (S.site.unsaved ? ' · login could not be saved' : '') : 'Not connected';
   $('reload').hidden = !S.site;
   $('change').hidden = !S.site;
 }
 async function loadMeta() {
-  var got = await Promise.all([call('/api/meta'), call('/api/backups')]);
+  var got = await Promise.all([call('meta'), call('backups')]);
   S.meta = got[0];
   S.backups = got[1];
   redraw.forEach(function (f) { f(); });
@@ -3614,7 +3513,7 @@ function home() {
   drawNav();
   $('main').replaceChildren(h('h2', {text: 'Choose a tool'}),
     h('p', {class: 'lead', text: 'Every tool shows a preview first. Nothing changes on your blog until you press the second button.'}),
-    h('p', {class: 'lead', text: 'Before a tool changes or deletes something in Ghost, it saves the previous version on this computer. "Undo an earlier run" can put most of it back.'}));
+    h('p', {class: 'lead', text: 'Before a tool changes or deletes something in Ghost, it saves the previous version in this browser. "Undo an earlier run" can put most of it back.'}));
 }
 
 // ----- form fields
@@ -3676,32 +3575,23 @@ function filePicker(f, value, set) {
   var folder = f.t === 'folder';
   var id = 'f-' + f.k;
   var status = h('p', {class: 'hint', role: 'status', text: value ? (folder ? many(value.length, 'file') + ' chosen' : 'Using ' + value.name) : ''});
-  var turn = 0;
-  var input = h('input', {type: 'file', id: id, accept: f.accept, onchange: async function () {
-    var mine = ++turn;
-    var files = Array.from(input.files).filter(function (x) { return !(x.webkitRelativePath || x.name).split('/').some(function (p) { return p[0] === '.'; }); });
-    set(undefined);
-    if (!files.length) { status.textContent = input.files.length ? 'That folder only has hidden files.' : ''; return; }
-    loading += 1;
-    try {
-      var out = [];
-      for (var i = 0; i < files.length; i += 1) {
-        status.textContent = 'Reading ' + (folder ? i + 1 + ' of ' + files.length : files[i].name);
-        out.push(await (await post('/api/upload?name=' + encodeURIComponent(files[i].webkitRelativePath || files[i].name), null, files[i])).json());
-        if (mine !== turn) return;
-      }
-      set(folder ? out : out[0]);
-      status.textContent = folder ? many(out.length, 'file') + ' ready' : 'Ready: ' + files[0].name;
-    } catch (err) {
-      if (mine === turn) status.textContent = 'Could not read the file. ' + err.message;
-    } finally {
-      loading -= 1;
-    }
+  var input = h('input', {type: 'file', id: id, accept: f.accept, onchange: function () {
+    var files = Array.from(input.files).map(function (x) { return {name: x.webkitRelativePath || x.name, size: x.size, file: x}; })
+      .filter(function (x) { return !x.name.split('/').some(function (p) { return p[0] === '.'; }); });
+    set(files.length ? (folder ? files : files[0]) : undefined);
+    status.textContent = files.length ? (folder ? many(files.length, 'file') + ' ready' : 'Ready: ' + files[0].name) : input.files.length ? 'There are only hidden files.' : '';
   }});
   if (folder) input.webkitdirectory = true;
   return h('div', {class: 'field'}, h('label', {for: id, text: f.l}), input, status, f.h && h('p', {class: 'hint', text: f.h}));
 }
-var loading = 0;
+async function saveBackup(name) {
+  var url = URL.createObjectURL(new Blob([await call('backupText', name)], {type: 'application/octet-stream'}));
+  var a = h('a', {href: url, download: name + '.jsonl'});
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+}
 
 function field(f, value, set) {
   var id = 'f-' + f.k;
@@ -3720,13 +3610,15 @@ function field(f, value, set) {
     })), hint);
   }
   var el;
+  var fill;
   if (f.t === 'select' || f.t === 'backup') {
     el = h('select', {id: id});
-    var fill = function () {
+    fill = function () {
       var options = f.t === 'select' ? f.o : [['', S.backups.length ? 'Choose a run' : 'No runs saved for this blog yet']].concat(S.backups.map(function (b) { return [b.name, new Date(b.date).toLocaleString() + ' · ' + b.tool]; }));
-      var now = el.value || value || options[0][0];
+      var now = el.options.length ? el.value : value || options[0][0];
       el.replaceChildren.apply(el, options.map(function (o) { return h('option', {value: o[0], text: o[1]}); }));
       el.value = now;
+      if (el.selectedIndex < 0) el.value = options[0][0];
     };
     fill();
     if (f.t === 'backup') redraw.push(fill);
@@ -3739,14 +3631,24 @@ function field(f, value, set) {
   }
   if (hint) el.setAttribute('aria-describedby', id + '-h');
   el.addEventListener(f.t === 'select' || f.t === 'backup' ? 'change' : 'input', function () { set(el.value); });
-  return h('div', {class: 'field'}, h('label', {for: id, text: f.l}), el, hint);
+  var tools = f.t === 'backup' && h('div', {class: 'row hint'},
+    h('button', {type: 'button', class: 'btn small', text: 'Download this backup', onclick: function () { if (el.value) saveBackup(el.value); }}),
+    h('button', {type: 'button', class: 'btn small', text: 'Delete this backup', onclick: async function () {
+      if (!el.value || !confirm('Delete this backup? You will not be able to undo that run.')) return;
+      await call('deleteBackup', el.value);
+      S.backups = await call('backups');
+      el.value = '';
+      fill();
+      set(el.value);
+    }}));
+  return h('div', {class: 'field'}, h('label', {for: id, text: f.l}), el, tools, hint);
 }
 
 // ----- one tool
 
 function open(t) {
   if (busy && !confirm('A job is still running. Stop it and open another tool?')) return;
-  if (busy) call('/api/cancel');
+  if (busy) call('cancel');
   current = t;
   redraw = [];
   drawNav();
@@ -3798,13 +3700,14 @@ function open(t) {
   ].filter(Boolean));
   changed();
   window.scrollTo(0, 0);
+  $('page').scrollTop = 0;
   $('main').focus({preventScroll: true});
 }
 
 function working(out, text) {
   var bar = h('progress', {});
   var status = h('p', {class: 'status', role: 'status', text: text});
-  var stop = h('button', {class: 'btn small', text: 'Stop', onclick: function () { stop.disabled = true; stop.textContent = 'Stopping…'; call('/api/cancel'); }});
+  var stop = h('button', {class: 'btn small', text: 'Stop', onclick: function () { stop.disabled = true; stop.textContent = 'Stopping…'; call('cancel'); }});
   var box = h('div', {class: 'card'}, status, bar, stop);
   out.prepend(box);
   return {box: box, bar: bar, status: status};
@@ -3813,7 +3716,7 @@ function extras() {
   var files = h('ul', {class: 'files'});
   var logs = h('div', {class: 'logs'});
   return {files: files, logs: logs, take: function (e) {
-    if (e.type === 'file') files.append(h('li', {}, h('a', {href: '/api/file/' + e.id, download: e.name, text: 'Download ' + e.name}), h('span', {class: 'hint', text: ' ' + e.size})));
+    if (e.type === 'file') files.append(h('li', {}, h('a', {href: e.url, download: e.name, text: 'Download ' + e.name}), h('span', {class: 'hint', text: ' ' + e.size})));
     if (e.type === 'log') logs.append(h('p', {class: e.level, text: e.text}));
   }};
 }
@@ -3827,9 +3730,9 @@ function problem(text) { return h('div', {class: 'note bad', role: 'alert', text
 async function run(t, out, shown) {
   if (busy) return;
   var need = t.fields.find(function (f) { var x = values[t.id][f.k]; return f.req && shown(f) && (x === undefined || x === '' || (Array.isArray(x) && !x.length)); });
-  if (loading || need) {
-    out.replaceChildren(problem(loading ? 'Wait until the file has been read.' : 'Fill in "' + need.l + '" first.'));
-    if (need && $('f-' + need.k)) $('f-' + need.k).focus();
+  if (need) {
+    out.replaceChildren(problem('Fill in "' + need.l + '" first.'));
+    if ($('f-' + need.k)) $('f-' + need.k).focus();
     return;
   }
   var options = {};
@@ -3841,7 +3744,7 @@ async function run(t, out, shown) {
   var side = extras();
   var plan = null;
   try {
-    await stream('/api/preview', {tool: t.id, options: options}, function (e) {
+    await GhostTools.runJob('preview', {tool: t.id, options: options}, function (e) {
       if (e.type === 'status') w.status.textContent = e.text;
       else if (e.type === 'plan') plan = e;
       else if (e.type === 'error') out.append(problem(e.text));
@@ -3947,7 +3850,7 @@ function showPlan(t, out, plan, side) {
     var error = '';
     w.box.scrollIntoView({block: 'nearest'});
     try {
-      await stream('/api/apply', {plan: plan.id, exclude: exclude, confirm: confirmBox ? confirmBox.value : ''}, function (e) {
+      await GhostTools.runJob('apply', {plan: plan.id, exclude: exclude, confirm: confirmBox ? confirmBox.value : ''}, function (e) {
         if (e.type === 'status') w.status.textContent = e.text;
         else if (e.type === 'item') { done += 1; w.bar.value = done; plan.setResult(e); }
         else if (e.type === 'end') end = e;
@@ -3963,7 +3866,7 @@ function showPlan(t, out, plan, side) {
     if (end) {
       var bad = end.fail || end.stopped;
       sum.append(h('h3', {text: end.stopped ? 'Stopped' : end.fail ? 'Finished with problems' : 'Finished'}), h('p', {class: 'note ' + (bad ? 'bad' : 'good'), role: 'status', text: end.ok + ' done, ' + end.skip + ' skipped, ' + end.fail + ' failed' + (end.left ? ', ' + end.left + ' not started' : '') + '.'}));
-      if (end.backup) sum.append(h('p', {class: 'hint', text: 'The previous versions are saved in ghost-gctools-backups/' + end.backup + '. Use "Undo an earlier run" to put them back.'}));
+      if (end.backup) sum.append(h('div', {class: 'row'}, h('p', {class: 'hint', text: 'The previous versions are saved in this browser. Use "Undo an earlier run" to put them back.'}), h('button', {class: 'btn small', text: 'Download backup', onclick: function () { saveBackup(end.backup); }})));
     } else {
       sum.append(problem(error || 'It did not finish.'));
     }
@@ -3987,32 +3890,14 @@ $('reload').addEventListener('click', async function () {
 window.addEventListener('beforeunload', function (e) { if (busy) e.preventDefault(); });
 (async function () {
   try {
-    take(await call('/api/state'));
+    take(await call('state'));
     drawNav();
-    if (S.site) { await loadMeta(); home(); } else showConnect(S.problem);
+    if (S.site) { home(); await loadMeta(); } else showConnect(S.problem);
   } catch (err) {
     $('main').replaceChildren(problem(err.message));
   }
 })();
+})();
 </script>
 </body>
-</html>`;
-
-const server = http.createServer((req, res) => {
-    handle(req, res).catch((err) => {
-        if (!(err instanceof HttpError)) {
-            console.error(err);
-        }
-        if (res.headersSent) {
-            return res.end();
-        }
-        res.writeHead(err.status || 500, {'Content-Type': 'application/json'});
-        res.end(JSON.stringify({error: err.message}));
-    });
-});
-server.requestTimeout = 0; // large files take a while to read
-server.on('error', (err) => {
-    console.error(err.code === 'EADDRINUSE' ? 'Port ' + PORT + ' is in use. The tool may already be open at http://localhost:' + PORT + '. To use another port, run: PORT=4323 node ghost-gctools.mjs' : err.message);
-    process.exit(1);
-});
-server.listen(PORT, '127.0.0.1', () => console.log('Ghost admin tools are running at http://localhost:' + PORT + '\nKeep this window open while you use them. Press Control+C to stop.'));
+</html>
