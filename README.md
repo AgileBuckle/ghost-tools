@@ -5,7 +5,7 @@ Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing thr
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
-| [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`ghost-admin-tools.html`](gctools/ghost-admin-tools.html) |
+| [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) |
 | [Social image maker](#social-image-maker) | Turn a post's title and one of its images into a social post | [`Ghost Social Images.command`](social-image-maker/Ghost%20Social%20Images.command) or [`index.html`](social-image-maker/index.html) on a website |
 
 ## Before you start
@@ -69,15 +69,17 @@ One HTML file with all 50 commands in [TryGhost/gctools](https://github.com/TryG
 
 "Remove an author" and "Undo" are not in gctools.
 
-**Needs:** a current version of Firefox, Zen, Chrome or another modern browser.
+**Needs:** a current version of Firefox, Zen, Chrome or another modern browser. The launcher also needs Node 18 or newer.
 
-**Start it:** Ghost refuses pages opened by double-clicking, so open it from a `localhost` address. From the root of this repo, run:
+**Start it:** on a Mac, double-click `Ghost Admin Tools.command`. Or, from the root of this repo, run:
 
 ```bash
-python3 -m http.server 4322 --bind 127.0.0.1 --directory gctools
+node gctools/serve.mjs
 ```
 
-Then open <http://localhost:4322/ghost-admin-tools.html>. Keep the terminal window open while you use it. The tools in the Files group also work if you double-click the file.
+Then open <http://localhost:4322>. Keep the terminal window open while you use it.
+
+The launcher only opens the page from a `localhost` address, because Ghost refuses pages opened by double-clicking the HTML file. The tools in the Files group work either way.
 
 **Good to know**
 

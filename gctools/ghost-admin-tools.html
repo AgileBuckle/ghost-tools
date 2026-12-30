@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-Ghost admin tools: every command in TryGhost/gctools, on one page. The README explains how to open it.
+Ghost admin tools: every command in TryGhost/gctools, on one page. Open it with "Ghost Admin Tools.command".
 
 Every tool shows a preview first. Nothing changes in Ghost until you press the second button.
 The previous version of everything it changes or deletes is kept in this browser, for "Undo an earlier run".
@@ -574,7 +574,7 @@ async function whyUnreachable(url) {
         return 'Could not reach ' + url + '. Check the address and your connection.';
     }
     if (location.protocol === 'file:') {
-        return url + ' is online, but it refused this page because it was opened as a file. Your key was not checked. Open this page from a localhost address instead. The README explains how.';
+        return url + ' is online, but it refused this page because it was opened as a file. Your key was not checked. On a Mac, double-click "Ghost Admin Tools.command" to open it the right way.';
     }
     return url + ' is online, but it refused this page. Your key was not checked. Use the "API URL" from your integration in Ghost, and open this page from a localhost address.';
 }
