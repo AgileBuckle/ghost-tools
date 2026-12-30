@@ -813,7 +813,7 @@ async function loadLink() {
   note($('status'), 'Loading post…');
   try {
     const blog = blogs()[url.host], preview = isPreview(url.href);
-    const direct = LOCAL || url.host === location.host || $('relay').value.includes('{url}');
+    const direct = LOCAL || url.origin === self.origin || $('relay').value.includes('{url}');
     let got;
     if (direct || !blog || preview) {
       try { const r = await read(url.href); got = {html: await r.blob.text(), url: r.url}; } catch (e) {
@@ -822,7 +822,7 @@ async function loadLink() {
     }
     if (!got && preview) {
       $('help').open = true;
-      throw new Error('Ghost doesn\'t show drafts to other websites. Open the preview and use the bookmark below, or publish the post first.');
+      throw new Error('Ghost doesn\'t show drafts to other websites. Use the bookmark below, or add this tool to your blog as a page (the README shows how).');
     }
     if (!got && !blog) {
       $('setup').open = true;
@@ -859,7 +859,9 @@ const sender = function (tool) {
     }
   });
 };
-if (location.protocol === 'file:') {
+if (location.protocol === 'about:') {        // inside a page of the blog, where previews load directly
+  $('help').hidden = true;
+} else if (location.protocol === 'file:') {
   $('bookmarkHelp').hidden = true; $('fileHelp').hidden = false; $('help').open = true;
 } else {
   $('bookmark').href = 'javascript:' + encodeURIComponent(`(${sender})(${JSON.stringify(HERE)})`);
@@ -886,7 +888,7 @@ if (location.hash === '#post' && window.opener) {
   window.opener.postMessage({t: 'ready'}, '*');
   setTimeout(() => { if (!heard) note($('status'), 'The post\'s tab didn\'t answer. Go back to it and click the bookmark again.', true); }, 8000);
 }
-if (LOCAL) $('urlHint').textContent = 'A published post, or a preview link from Ghost\'s Preview screen.';
+if (LOCAL || location.protocol === 'about:') $('urlHint').textContent = 'A published post, or a preview link from Ghost\'s Preview screen.';
 $('relay').value = store.get('-relay') || '';
 $('relay').addEventListener('change', e => store.set('-relay', e.target.value.trim()));
 
