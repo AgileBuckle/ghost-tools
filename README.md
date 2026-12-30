@@ -1,17 +1,20 @@
 # Ghost Tools
 
-Standalone tools for bulk-editing a [Ghost](https://ghost.org) blog through its Admin API. There is nothing to install or build beyond what each tool lists below.
+Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing through its Admin API, and one for making social images from posts. There is nothing to install or build beyond what each tool lists below.
 
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
 | [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) or [`ghost-gctools.mjs`](gctools/ghost-gctools.mjs) |
+| [Social image maker](#social-image-maker) | Turn a post's title and one of its images into a social post | [`Ghost Social Images.command`](social-image-maker/Ghost%20Social%20Images.command) or [`index.html`](social-image-maker/index.html) on a website |
 
 ## Before you start
 
-Both tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+The alt text editor and Ghost Admin Tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
 
 Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
+
+The social image maker needs no key.
 
 Both kinds of key can change and delete content on your blog. Keep it private and never commit it.
 
@@ -85,3 +88,38 @@ Then open <http://localhost:4322>.
 - HEIC, AVIF and TIFF images can only be brought into Ghost on a Mac, which converts them to JPEG.
 
 `ghost-combine-tags.html` is the earlier version of this tool, for combining tags and changing authors only. You can double-click it to open it, but Ghost 6.85 refused to connect to it that way in testing. If it does not connect for you, use `Ghost Admin Tools.command` instead. It has no preview, backups or undo.
+
+## Social image maker
+
+Folder: [`social-image-maker/`](social-image-maker/)
+
+A static web page. Paste a link to a post, pick one of its images, and download it with the title on top.
+
+- Works with published posts and with preview links to drafts
+- Uses the font the blog's theme gives its post titles. You can also use a Google font or a font file.
+- Fills in the title and a photo credit from the image's caption. The tag, summary, author and site name can be switched on.
+- Story, portrait, square, link preview, wide, Pinterest and custom sizes, as PNG or JPEG
+- Adjustable text size, weight, spacing, position, colors and shading. Drag the photo to move it.
+
+**Needs:** a current browser. The launcher also needs Node 18 or newer.
+
+**Start it:** on a Mac, double-click `Ghost Social Images.command`. Or, from the root of this repo, run:
+
+```bash
+node social-image-maker/serve.mjs
+```
+
+Then open <http://localhost:4323>.
+
+**Putting it on a website**
+
+Upload `index.html`; it is the whole tool. Ghost only lets pages on `localhost`, or on the blog's own address, read its posts, so on any other site pasting a link will usually be refused. Use one of these instead:
+
+- **The bookmark.** Open "If a post won't load from its link" on the page and drag the button to your bookmarks bar. Click it while viewing a post or preview, and the tool opens with that post loaded.
+- **A relay.** You can enter the address of a CORS proxy. Whoever runs it can see the links you load, including preview links to drafts.
+
+**Good to know**
+
+- Opening `index.html` by double-clicking it will not work for loading posts, because browsers block pages opened as files. Uploading your own image still works.
+- Nothing is sent to your blog or changed on it.
+- If an image is hosted somewhere that blocks other pages, save it from your post and upload it in the tool.
