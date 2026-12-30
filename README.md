@@ -78,10 +78,10 @@ Then open <http://localhost:4322>.
 
 - Every tool that changes something shows a preview first, where you can untick items. Deleting also asks you to type DELETE.
 - Before each change, the previous version is written to `gctools/ghost-gctools-backups/`, which git ignores. These files can contain member email addresses.
-- Undo cannot restore everything. Deleted posts, tags and labels come back as new copies with new IDs, without their comments, view counts or email history, and restored tags and labels are not put back on the posts and members that had them. Deleted staff accounts do not come back.
+- Undo cannot restore everything. Deleted posts, tags and labels come back as new copies with new IDs, without their comments, view counts or email history, and restored tags and labels are not put back on the posts and members that had them. Email-only posts, and scheduled posts whose date has passed, come back as drafts. Deleted staff accounts do not come back.
 - Your key is only saved if you tick "Remember on this computer". It then goes in `gctools/.env`, which git ignores.
 - With an Admin API key, the staff tools can only show a preview. Changing the menu and adding a demo author also need a staff access token.
 - Complimentary access only opens "Paid members only" posts if Stripe is connected to your blog. The tool warns you when Ghost still counts a member as free.
 - HEIC, AVIF and TIFF images can only be brought into Ghost on a Mac, which converts them to JPEG.
 
-`ghost-combine-tags.html` is the earlier version of this tool. It cannot connect to Ghost when you open it as a file, because Ghost blocks requests from pages that are not on a web address.
+`ghost-combine-tags.html` is the earlier version of this tool, for combining tags and changing authors only. You can double-click it to open it, but Ghost 6.85 refused to connect to it that way in testing. If it does not connect for you, use `Ghost Admin Tools.command` instead. It has no preview, backups or undo.
