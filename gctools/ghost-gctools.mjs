@@ -622,10 +622,13 @@ const COPY = [
     'codeinjection_head', 'codeinjection_foot', 'custom_template', 'canonical_url', 'og_image', 'og_title', 'og_description', 'twitter_image', 'twitter_title',
     'twitter_description', 'meta_title', 'meta_description', 'email_subject', 'frontmatter'
 ];
+// Ghost publishes a new post that is sent in as "sent", and refuses to schedule one in the past.
+const safeStatus = post => (post.status === 'sent' || (post.status === 'scheduled' && !(Date.parse(post.published_at) > Date.now() + 120000)) ? 'draft' : post.status);
 function copyOf(post, tags) {
     const body = post.lexical ? {lexical: post.lexical} : post.mobiledoc ? {mobiledoc: post.mobiledoc} : {};
     return {
         ...pick(post, COPY),
+        ...(post.status && {status: safeStatus(post)}),
         ...body,
         tags: tags || (post.tags || []).map(t => ({id: t.id, name: t.name, slug: t.slug})),
         ...(post.authors?.length && {authors: post.authors.map(a => ({id: a.id}))}),
@@ -670,7 +673,7 @@ function dateFilter(o) {
 }
 function postFilter(o, extra = []) {
     if (String(o.custom || '').trim()) {
-        return [o.custom.trim(), ...extra].join('+');
+        return ['(' + o.custom.trim() + ')', ...extra].join('+');
     }
     return [
         o.status && o.status !== 'all' && 'status:' + o.status,
@@ -705,6 +708,8 @@ function describe(before, fields) {
     }).join(' · ');
 }
 
+const UNREADABLE = 'Its content is damaged, so it cannot be read safely';
+
 // Most tools: find posts, show what would change, then change each one.
 async function postPlan(job, o, {kinds = kindsOf(o), filter = postFilter(o), content, change, detail = describe, query}) {
     const posts = await findPosts(job, kinds, filter, content);
@@ -720,10 +725,10 @@ async function postPlan(job, o, {kinds = kindsOf(o), filter = postFilter(o), con
                 });
             }
         } catch (err) {
-            if (!(err instanceof Skip)) {
+            if (!(err instanceof Skip) && !(err instanceof SyntaxError)) {
                 throw err;
             }
-            plan.skipped.push({title, reason: err.message});
+            plan.skipped.push({title, reason: err instanceof Skip ? err.message : UNREADABLE});
         }
     }
     const same = posts.length - plan.items.length - plan.skipped.length;
@@ -1346,8 +1351,16 @@ tool('Posts and pages', 'find-replace', 'Find and replace', 'Find text across yo
         const detail = post => Object.entries(hits(post)).map(([f, n]) => label[f] + ': ' + plural(n, 'match')).join(' · ');
         if (o.mode !== 'replace') {
             const posts = await findPosts(job, kindsOf(o), postFilter(o), true);
-            const found = posts.filter(p => Object.keys(hits(p)).length);
-            return {items: [], found: posts.length, done: true, tables: [{title: plural(found.length, 'post or page') + ' with a match', columns: ['Title', 'Where'], rows: found.map(p => [{text: p.title || '(Untitled)', link: adminLink(p.kind, p.id)}, detail(p)])}]};
+            const skipped = [];
+            const found = posts.filter((p) => {
+                try {
+                    return Object.keys(hits(p)).length;
+                } catch (err) {
+                    skipped.push({title: p.title || '(Untitled)', reason: UNREADABLE});
+                    return false;
+                }
+            });
+            return {items: [], skipped, found: posts.length, done: true, tables: [{title: plural(found.length, 'post or page') + ' with a match', columns: ['Title', 'Where'], rows: found.map(p => [{text: p.title || '(Untitled)', link: adminLink(p.kind, p.id)}, detail(p)])}]};
         }
         return postPlan(job, o, {
             content: true,
@@ -1605,6 +1618,15 @@ tool('Import, export and reports', 'update-posts-from-json', 'Update posts from 
         }
         // Lexical is the exact content. HTML is converted, so it is only used when there is no Lexical.
         const valuesFor = p => Object.fromEntries(chosen.filter(f => f !== 'authors' && p[f] !== undefined && !(f === 'html' && chosen.includes('lexical') && p.lexical) && !(f === 'lexical' && !p.lexical)).map(f => [f, fix(p[f])]));
+        const liveTiers = await browse('tiers');
+        const tiersOf = (p) => {
+            const old = p.tiers || (data.posts_products || []).filter(x => x.post_id === p.id).map(x => (data.products || []).find(t => t.id === x.product_id)).filter(Boolean);
+            const found = old.map(t => liveTiers.find(x => x.id === t.id) || liveTiers.find(x => t.slug && x.slug === t.slug));
+            if (!found.length || found.includes(undefined)) {
+                throw new Skip('It is limited to specific tiers, and those tiers are not on this blog');
+            }
+            return found.map(t => pick(t, ['id', 'name']));
+        };
         const known = new Map((await browse('users', {}, job)).map(u => [lower(u.email), u]));
         const people = (p) => {
             const missing = p.emails.filter(e => !known.has(lower(e)));
@@ -1626,6 +1648,15 @@ tool('Import, export and reports', 'update-posts-from-json', 'Update posts from 
                 const values = valuesFor(p);
                 const change = (fresh) => {
                     const fields = Object.fromEntries(Object.entries(values).filter(([f, v]) => (f === 'lexical' ? !sameJson(parsed(v), parsed(fresh[f])) : (v || null) !== (fresh[f] || null))));
+                    if (fields.status === 'sent' || fresh.status === 'sent') {
+                        delete fields.status; // only sending an email can do this, and it cannot be taken back
+                    }
+                    if (values.visibility === 'tiers') {
+                        const tiers = tiersOf(p);
+                        if (fields.visibility || !sameJson(tiers.map(t => t.id).sort(), (fresh.tiers || []).map(t => t.id).sort())) {
+                            Object.assign(fields, {visibility: 'tiers', tiers});
+                        }
+                    }
                     if (chosen.includes('authors') && p.emails.length) {
                         const authors = people(p);
                         if (!sameJson(authors.map(a => a.id), fresh.authors.map(a => a.id))) {
@@ -1654,8 +1685,10 @@ tool('Import, export and reports', 'update-posts-from-json', 'Update posts from 
                         const post_ = {
                             status: 'draft', title, slug: p.slug, ...values, ...pick(p, ['published_at']),
                             ...(authors && {authors}),
+                            ...(values.visibility === 'tiers' && {tiers: tiersOf(p)}),
                             tags: [...p.tagList.map(t => ({name: t.name, slug: t.slug})), ...(o.mark ? [{name: '#added-' + now}] : [])]
                         };
+                        post_.status = safeStatus(post_);
                         plan.items.push({title, tag: 'new', detail: 'Create as ' + post_.status, run: async j => ({link: (await create(j, kind, post_, post_.html ? '?source=html' : '')).url})});
                     }
                 } catch (err) {
@@ -1723,9 +1756,11 @@ tool('Import, export and reports', 'export-comments', 'Export comments', 'Save a
             }
             all.forEach(c => c.member && (c.member.email = emails.get(c.member.id)));
         }
+        // Drafts have no slug in their address, so look slugs up.
+        const slugs = new Map(all.size ? (await browse('posts', {fields: 'id,slug'}, job)).map(p => [p.id, p.slug]) : []);
         const rows = [...all.values()].map(c => ({
             id: c.id, name: c.member?.name, email: c.member?.email, created_at: c.created_at, html: c.html, reply_to: c.parent_id, post_id: c.post?.id || c.post_id,
-            post_title: c.post?.title, post_slug: c.post?.slug || String(c.post?.url || '').split('/').filter(Boolean).pop(), post_url: c.post?.url
+            post_title: c.post?.title, post_slug: c.post?.slug || slugs.get(c.post?.id || c.post_id) || String(c.post?.url || '').split('/').filter(Boolean).pop(), post_url: c.post?.url
         }));
         if (rows.length) {
             job.file('comments-' + stamp() + '.csv', toCSV(rows));
@@ -2480,7 +2515,7 @@ tool('Files', 'fetch-assets', 'Download media for a Ghost export', 'Find the ima
                 return null;
             }
             const u = new URL(url);
-            const own = raw.startsWith('__GHOST_URL__') || raw.startsWith('/');
+            const own = raw.startsWith('__GHOST_URL__') || (raw.startsWith('/') && !raw.startsWith('//'));
             return !own && (ASSET_BLOCKED.some(b => b.test(u.hostname)) || (inText && !/\.[a-z0-9]+$/i.test(u.pathname))) ? null : url;
         };
         // Visits every address in the export. `fn` gets the address and returns its replacement.
@@ -2591,7 +2626,13 @@ const readTime = (o) => {
     }
     const from = Date.parse(day(o.after, 'The first date') + 'T00:00:00Z');
     const to = o.before ? Date.parse(day(o.before, 'The last date') + 'T23:59:59Z') : Math.max(Date.now(), from + 86399000);
-    return from <= to ? {from, to} : fail('The first date must be before the last date.');
+    if (from > to) {
+        fail('The first date must be before the last date.');
+    }
+    if (o.status !== 'published') {
+        return {from, to};
+    }
+    return from <= Date.now() ? {from, to: Math.min(to, Date.now())} : fail('Published posts cannot have a date in the future.');
 };
 const RANGE = [{k: 'after', t: 'date', l: 'First publish date', h: 'Leave both empty to use the current time.'}, {k: 'before', t: 'date', l: 'Last publish date'}];
 
@@ -2952,7 +2993,7 @@ tool('Undo', 'undo', 'Undo an earlier run', 'Put back what a tool changed or del
                     skip('Staff accounts cannot be restored. Invite them again in Ghost');
                 } else {
                     const b = r.before;
-                    plan.items.push({title, tag: 'restore', detail: 'Create it again', async run(j) {
+                    plan.items.push({title, tag: 'restore', detail: 'Create it again' + (b.status && safeStatus(b) !== b.status ? ' as a draft, because Ghost cannot restore the status "' + b.status + '"' : ''), async run(j) {
                         if (r.kind === 'posts' || r.kind === 'pages') {
                             await create(j, r.kind, copyOf(b, await tagsNow(b.tags || [])));
                         } else {
@@ -3442,6 +3483,8 @@ var S = {site: null, tools: [], meta: {}, backups: []};
 var values = {};
 var current = null;
 var busy = false;
+var edits = 0; // goes up when an option changes
+var redraw = []; // refreshes the lists on the open form
 var $ = function (id) { return document.getElementById(id); };
 
 function h(tag, props) {
@@ -3549,6 +3592,7 @@ async function loadMeta() {
   var got = await Promise.all([call('/api/meta'), call('/api/backups')]);
   S.meta = got[0];
   S.backups = got[1];
+  redraw.forEach(function (f) { f(); });
 }
 
 // ----- list of tools
@@ -3578,7 +3622,7 @@ function home() {
 function picker(f, value, set) {
   var chosen = new Set([].concat(value || []));
   var key = f.key || (['tiers', 'paidTiers', 'newsletters', 'pages'].includes(f.src) ? 'id' : 'slug');
-  var all = S.meta[f.src] || [];
+  var all = [];
   var id = 'f-' + f.k;
   var chips = h('div', {class: 'chips'});
   var input = h('input', {type: 'search', id: id, placeholder: f.free ? 'Search or type a new name' : 'Search', autocomplete: 'off'});
@@ -3595,6 +3639,7 @@ function picker(f, value, set) {
     return all.filter(function (o) { return !find || (o.name + ' ' + (o.slug || '')).toLowerCase().includes(find); });
   }
   function draw() {
+    all = S.meta[f.src] || [];
     var hits = matches();
     chips.replaceChildren.apply(chips, Array.from(chosen).map(function (v) {
       var o = all.find(function (x) { return x[key] === v; });
@@ -3622,6 +3667,7 @@ function picker(f, value, set) {
     if (!chosen.has(v)) toggle(v); else draw();
   });
   draw();
+  redraw.push(draw);
   bar.classList.add('hint');
   return h('div', {class: 'field'}, h('label', {for: id, text: f.l}), chips, input, bar, box, f.h && h('p', {class: 'hint', text: f.h}));
 }
@@ -3675,9 +3721,15 @@ function field(f, value, set) {
   }
   var el;
   if (f.t === 'select' || f.t === 'backup') {
-    var options = f.t === 'select' ? f.o : [['', S.backups.length ? 'Choose a run' : 'No runs saved for this blog yet']].concat(S.backups.map(function (b) { return [b.name, new Date(b.date).toLocaleString() + ' · ' + b.tool]; }));
-    el = h('select', {id: id}, options.map(function (o) { return h('option', {value: o[0], text: o[1]}); }));
-    el.value = value || options[0][0];
+    el = h('select', {id: id});
+    var fill = function () {
+      var options = f.t === 'select' ? f.o : [['', S.backups.length ? 'Choose a run' : 'No runs saved for this blog yet']].concat(S.backups.map(function (b) { return [b.name, new Date(b.date).toLocaleString() + ' · ' + b.tool]; }));
+      var now = el.value || value || options[0][0];
+      el.replaceChildren.apply(el, options.map(function (o) { return h('option', {value: o[0], text: o[1]}); }));
+      el.value = now;
+    };
+    fill();
+    if (f.t === 'backup') redraw.push(fill);
   } else if (f.t === 'area') {
     el = h('textarea', {id: id, spellcheck: 'false'});
     el.value = value || '';
@@ -3696,6 +3748,7 @@ function open(t) {
   if (busy && !confirm('A job is still running. Stop it and open another tool?')) return;
   if (busy) call('/api/cancel');
   current = t;
+  redraw = [];
   drawNav();
   $('nav').classList.remove('open');
   $('menu').setAttribute('aria-expanded', 'false');
@@ -3708,6 +3761,7 @@ function open(t) {
   var rows = [];
   function shown(f) { return Object.entries(f.show || {}).every(function (e) { return [].concat(e[1]).includes(v[e[0]]); }); }
   function changed() {
+    edits += 1;
     rows.forEach(function (r) { r.el.hidden = !shown(r.f); });
     if (!busy) out.replaceChildren();
   }
@@ -3765,7 +3819,7 @@ function extras() {
 }
 function setBusy(on) {
   busy = on;
-  if ($('go')) $('go').disabled = on;
+  if ($('go')) $('go').disabled = on || (!S.site && !current.offline);
   $('reload').disabled = $('change').disabled = on;
 }
 function problem(text) { return h('div', {class: 'note bad', role: 'alert', text: text}); }
@@ -3782,6 +3836,7 @@ async function run(t, out, shown) {
   t.fields.filter(shown).forEach(function (f) { options[f.k] = values[t.id][f.k]; });
   out.replaceChildren();
   setBusy(true);
+  var asked = edits;
   var w = working(out, 'Looking…');
   var side = extras();
   var plan = null;
@@ -3797,7 +3852,8 @@ async function run(t, out, shown) {
   }
   w.box.remove();
   setBusy(false);
-  if (plan) showPlan(t, out, plan, side);
+  if (plan && asked !== edits) out.replaceChildren(problem('You changed the options while it was looking. Press the button again to see the right preview.'));
+  else if (plan) showPlan(t, out, plan, side);
 }
 
 function showPlan(t, out, plan, side) {
