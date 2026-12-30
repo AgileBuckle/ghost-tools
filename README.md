@@ -1,19 +1,22 @@
 # Ghost Tools
 
-Standalone tools for bulk-editing a [Ghost](https://ghost.org) blog through its Admin API. There is nothing to install or build beyond what each tool lists below.
+Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing through its Admin API, and one for making social images from posts. There is nothing to install or build beyond what each tool lists below.
 
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
 | [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`ghost-admin-tools.html`](gctools/ghost-admin-tools.html) |
+| [Social image maker](#social-image-maker) | Turn a post's title and one of its images into a social post | [`Ghost Social Images.command`](social-image-maker/Ghost%20Social%20Images.command) or [`index.html`](social-image-maker/index.html) on a website |
 
 ## Before you start
 
-Both tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
+The alt text editor and Ghost Admin Tools ask for your blog address and an **Admin API key**. In Ghost Admin, go to **Settings > Integrations > Add custom integration** and copy the Admin API key. The Content API key will not work.
 
 Ghost Admin Tools also accepts a **staff access token**, which it needs to change staff accounts or the site menu. In Ghost Admin, open your own profile and scroll to the bottom to find it.
 
 Both kinds of key can change and delete content on your blog. Keep it private and never commit it.
+
+The social image maker needs neither of these.
 
 ## Alt text editor
 
@@ -83,3 +86,52 @@ One HTML file with all 50 commands in [TryGhost/gctools](https://github.com/TryG
 - HEIC, AVIF and TIFF images are not converted, so they cannot be brought into Ghost.
 
 `ghost-combine-tags.html` is the original tool, for combining tags and changing authors only. It has no preview, backups or undo.
+
+## Social image maker
+
+Folder: [`social-image-maker/`](social-image-maker/)
+
+A static web page. Paste a link to a post, pick any of its images, and save it with the title on top. Works on phones too.
+
+- Works with published posts and with preview links to drafts
+- Uses the font the blog's theme gives its post titles. You can also use a Google font or a font file.
+- Fills in the title. The tag, summary, author and site name can be switched on.
+- Adds a credit to Unsplash photos only. It comes from the caption or, failing that, from the name Unsplash gives its downloads, so check the photographer's name in that case. Other images get no credit unless you type one.
+- Story, portrait, square, link preview, wide, Pinterest and custom sizes, as PNG or JPEG
+- Adjustable text size, weight, spacing, position, colors and shading. Drag the photo to move it.
+
+**Needs:** a current browser. The launcher also needs Node 18 or newer.
+
+**Start it:** on a Mac, double-click `Ghost Social Images.command`. Or, from the root of this repo, run:
+
+```bash
+node social-image-maker/serve.mjs
+```
+
+Then open <http://localhost:4323>.
+
+**Putting it on a website, such as GitHub Pages**
+
+Upload `index.html`; it is the whole tool. On GitHub, go to **Settings > Pages**, deploy from the `main` branch and `/ (root)`, then open `https://<account>.github.io/<repo>/social-image-maker/`. This publishes the repo's other files too. A private repo needs a paid or education GitHub plan for Pages, and the site itself is public.
+
+- **Published posts** load through Ghost's [Content API](https://docs.ghost.org/content-api), which any website may use. `blog.agilebuckle.com` is built in. To use another blog, open "Connect a blog" on the page and paste its API URL and Content API key. They are remembered in that browser.
+- **Previews of drafts** are not in that API, and Ghost refuses its Admin API to other websites even with a key. Set up the relay below, or use the bookmark under "Open a preview of a draft" on the page.
+- **Fonts:** theme font files can't be read from another website, so the tool finds the font's name and gets it from Google Fonts. If the font isn't there, upload its file.
+
+The built-in key is the read-only one Ghost already prints in every page of the blog. If it ever changes, update `BUILT_IN` in `index.html`.
+
+**Opening previews from a website**
+
+[`relay.js`](social-image-maker/relay.js) is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that fetches previews for the page. It needs a free Cloudflare account, and no Ghost key or change to your blog.
+
+1. Check the two lists at the top of `relay.js`: the blogs it may read, and the websites that may use it.
+2. In the Cloudflare dashboard, create a Worker, replace its code with the contents of `relay.js`, and deploy it.
+3. Put the Worker's address in `relay: ''` under `BUILT_IN` in `index.html`, and publish the page again.
+
+Preview links then work on any device. The relay only reads what anyone with the link could open, and refuses other blogs and the Ghost admin area. Published posts keep working if it is ever down.
+
+**Good to know**
+
+- Opening `index.html` by double-clicking it will not work for loading posts, because browsers block pages opened as files. Uploading your own image still works.
+- Nothing is sent to your blog or changed on it.
+- If an image is hosted somewhere that blocks other pages, save it from your post and upload it in the tool.
