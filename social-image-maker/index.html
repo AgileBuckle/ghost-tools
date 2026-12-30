@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost social images</title>
+<style>
+:root{--bg:#0d0d0d;--surface:#161616;--raised:#1e1e1e;--border:#2a2a2a;--line:#5c5c5c;--accent:#e8ff47;--accent-dim:rgba(232,255,71,.12);--text:#f0f0f0;--muted:#9a9a9a;--danger:#ff6b6b;--radius:6px;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{padding:14px 24px;border-bottom:1px solid var(--border)}
+h1{font-size:18px}
+h2{font-size:16px;margin-bottom:12px}
+main{max-width:1240px;margin:0 auto;padding:24px 24px 80px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
+.field{margin-bottom:16px;min-width:0}
+.card>.field:last-child{margin-bottom:0}
+.field>label:not(.tick),.label{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+.hint{color:var(--muted);font-size:13px;max-width:65ch}
+.field .hint{margin-top:4px}
+input[type=text],input[type=url],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;min-height:40px}
+textarea{resize:vertical;display:block}
+input[type=range]{width:100%;accent-color:var(--accent);height:24px;display:block}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none}
+input[type=color]{width:52px;height:40px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:4px;cursor:pointer}
+.tick{display:flex;gap:9px;align-items:center;cursor:pointer;font-size:14px;font-weight:600;margin-bottom:5px}
+.btn{display:inline-block;border:1px solid var(--line);background:var(--raised);color:var(--text);border-radius:var(--radius);padding:8px 16px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px;text-decoration:none}
+.btn:hover{border-color:var(--text)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#0d0d0d}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.link{background:none;border:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:13px;padding:4px 0}
+.row{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1;min-width:200px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.value{float:right;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.note{border:1px solid var(--border);background:var(--raised);border-radius:var(--radius);padding:10px 14px;margin-top:14px;font-size:14px;overflow-wrap:anywhere}
+.note.bad{border-color:var(--danger);color:var(--danger);background:none}
+details{margin-top:14px}
+summary{cursor:pointer;font-size:14px;color:var(--muted)}
+details>:not(summary){margin-top:12px}
+ol{padding-left:20px;font-size:14px}
+ol li{margin-bottom:10px}
+.editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(460px,42%));gap:24px;align-items:start}
+.stage{position:sticky;top:20px;order:2}
+.stage canvas{display:block;margin:0 auto 12px;max-width:100%;max-height:max(150px,calc(100vh - 190px));cursor:grab;touch-action:none;background:var(--raised)}
+.stage canvas:active{cursor:grabbing}
+.stage .row{justify-content:center}
+.stage .hint{text-align:center;margin:0 auto 12px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:12px}
+.thumbs:empty{display:none}
+.thumbs button{aspect-ratio:1;border:2px solid var(--border);border-radius:var(--radius);background:var(--raised);padding:0;overflow:hidden;cursor:pointer}
+.thumbs button:hover{border-color:var(--line)}
+.thumbs button[aria-pressed=true]{border-color:var(--accent)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block;font-size:12px}
+.seg{display:flex}
+.seg button{flex:1;background:var(--bg);border:1px solid var(--line);min-height:40px;cursor:pointer;font-size:14px;padding:0 6px}
+.seg button+button{border-left:0}
+.seg button:first-child{border-radius:var(--radius) 0 0 var(--radius)}
+.seg button:last-child{border-radius:0 var(--radius) var(--radius) 0}
+.seg button[aria-pressed=true]{background:var(--accent-dim);color:var(--accent)}
+#probe{position:absolute;left:-5000px;top:0;width:1280px;height:900px;border:0;visibility:hidden}
+@media (pointer:coarse){
+input,select,textarea{font-size:16px!important}   /* iPhones zoom the page on anything smaller */
+input[type=range]{height:36px}
+input[type=checkbox]{width:20px;height:20px}
+.tick,.link,summary{min-height:40px;align-items:center}
+summary{line-height:40px}
+}
+@media (max-width:640px),(max-width:860px) and (orientation:portrait){
+header{padding:12px 16px}
+main{padding:16px max(16px,env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{padding:16px;margin-bottom:16px}
+#loadForm .btn{flex:1}
+#loadForm input{flex-basis:100%}
+.editor{grid-template-columns:minmax(0,1fr);gap:16px}
+/* The preview stays in view while the controls scroll under it */
+.stage{order:0;top:0;z-index:2;background:var(--bg);margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.stage canvas{max-height:38vh;max-height:38svh;margin-bottom:10px}
+.stage .hint{display:none}
+.stage .row{gap:8px;flex-wrap:nowrap}
+.stage .btn{padding:8px 12px}
+.stage .note{margin-top:10px}
+/* The keyboard needs that room while typing */
+body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[type=number]:focus) .stage{position:static}
+.thumbs{display:flex;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px 6px}
+.thumbs button{flex:0 0 88px;height:88px}
+}
+@media (max-width:380px){.pair{grid-template-columns:minmax(0,1fr)}.stage .row{gap:6px}.stage .btn{padding:8px 9px}}
+</style>
+</head>
+<body>
+<header><h1>Ghost social images</h1></header>
+<main>
+<section class="card">
+  <form id="loadForm" class="field">
+    <label for="url">Post link</label>
+    <div class="row">
+      <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://yourblog.com/your-post/">
+      <button class="btn main" id="loadBtn">Load post</button>
+      <button class="btn" type="button" id="manualBtn">Use my own image</button>
+    </div>
+    <p class="hint" id="urlHint">Paste the address of a published post.</p>
+  </form>
+  <p id="status" class="note" role="status" hidden></p>
+  <details id="setup">
+    <summary>Connect a blog</summary>
+    <form id="blogForm">
+      <p class="hint" style="margin-bottom:12px">Do this once for each blog. In Ghost Admin, go to Settings, Integrations, Add custom integration, then copy these two values. Use the Content API key, never the Admin one.</p>
+      <div class="field"><label for="apiUrl">API URL</label><input id="apiUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://yourblog.com"></div>
+      <div class="field"><label for="apiKey">Content API key</label><input id="apiKey" type="text" autocomplete="off" spellcheck="false"></div>
+      <button class="btn">Connect</button>
+      <p id="blogStatus" class="note" role="status" hidden></p>
+    </form>
+  </details>
+  <details id="help">
+    <summary>Open a preview of a draft</summary>
+    <p class="hint">Ghost only shows drafts to a page running on this computer (an address starting with <code>http://localhost</code>) or on the blog's own address. Anywhere else, open the preview yourself and send it here with a bookmark:</p>
+    <div id="bookmarkHelp">
+      <ol>
+        <li>Drag this to your bookmarks bar: <a class="btn" id="bookmark" href="#">Make social image</a><br>
+          <button class="link" type="button" id="copyBookmark">Or copy its address</button> <span class="hint">to paste into a new bookmark.</span></li>
+        <li>On a phone, copy the address, bookmark any page, then edit that bookmark and paste the address over its own.</li>
+        <li>Open the post or preview and choose the bookmark. This page opens with the post loaded.</li>
+        <li>Keep the post's tab open while you work.</li>
+      </ol>
+    </div>
+    <p class="note" id="fileHelp" hidden>You opened this page as a file, so browsers won't let it read your blog. Start it with <code>Ghost Social Images.command</code>, or put it on a website.</p>
+    <div class="field">
+      <label for="relay">Relay address (optional)</label>
+      <input id="relay" type="text" autocomplete="off" spellcheck="false" placeholder="https://your-relay.example/?url={url}">
+      <p class="hint">A CORS proxy that fetches blocked posts for this page. Whoever runs it can see every link you load, including preview links to drafts, so only use one you trust.</p>
+    </div>
+  </details>
+</section>
+
+<div class="editor" id="editor" hidden>
+  <section class="stage" aria-label="Preview">
+    <canvas id="canvas" width="1080" height="1920" tabindex="0" role="img" aria-label="Preview of the social image. Arrow keys move the photo."></canvas>
+    <p class="hint" id="dragHint">Drag the photo to move it.</p>
+    <div class="row">
+      <button class="btn main" id="download">Download</button>
+      <button class="btn" id="share" hidden>Share</button>
+      <button class="btn" id="copy">Copy</button>
+      <select id="format" aria-label="File type" style="width:auto"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+    </div>
+    <p id="saveStatus" class="note" role="status" hidden></p>
+  </section>
+
+  <div>
+    <section class="card">
+      <h2>Image</h2>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="row">
+        <button class="btn" type="button" id="uploadBtn">Upload an image</button>
+        <button class="btn" type="button" id="plainBtn">Plain background</button>
+        <input type="file" id="upload" accept="image/*" hidden>
+      </div>
+      <p id="imageStatus" class="note" role="status" hidden></p>
+      <div class="field" style="margin-top:16px"><label for="zoom">Zoom <span class="value"></span></label><input type="range" id="zoom" min="100" max="300" data-unit="%"></div>
+      <label class="tick"><input type="checkbox" id="mono"> Black and white</label>
+    </section>
+
+    <section class="card">
+      <h2>Size</h2>
+      <div class="field">
+        <label for="size">Shape</label>
+        <select id="size">
+          <option value="1080x1920">Story or reel, 1080 × 1920</option>
+          <option value="1080x1350">Portrait post, 1080 × 1350</option>
+          <option value="1080x1080">Square post, 1080 × 1080</option>
+          <option value="1200x630">Link preview, 1200 × 630</option>
+          <option value="1600x900">Wide post, 1600 × 900</option>
+          <option value="1000x1500">Pinterest pin, 1000 × 1500</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="pair" id="customSize" hidden>
+        <div class="field"><label for="cw">Width</label><input type="number" id="cw" min="200" max="4096"></div>
+        <div class="field"><label for="ch">Height</label><input type="number" id="ch" min="200" max="4096"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Words</h2>
+      <div class="field"><label for="title">Title</label><textarea id="title" rows="3"></textarea><p class="hint">Press Return to choose where a line breaks.</p></div>
+      <div class="field"><label class="tick"><input type="checkbox" id="showTag"> Line above the title</label><input type="text" id="tag" aria-label="Line above the title"></div>
+      <div class="field"><label class="tick"><input type="checkbox" id="showSub"> Summary</label><textarea id="sub" rows="2" aria-label="Summary"></textarea></div>
+      <div class="field"><label class="tick"><input type="checkbox" id="showBy"> Author and site</label><input type="text" id="by" aria-label="Author and site"></div>
+      <div class="field"><label class="tick"><input type="checkbox" id="showCredit"> Photo credit</label><input type="text" id="credit" aria-label="Photo credit"><button class="link" type="button" id="useCaption" hidden>Use the image's caption</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Font</h2>
+      <div class="pair">
+        <div class="field"><label for="titleFont">Title</label><select id="titleFont"></select></div>
+        <div class="field"><label for="textFont">Small text</label><select id="textFont"></select></div>
+      </div>
+      <p class="note" id="fontStatus" role="status" style="margin:0 0 16px" hidden></p>
+      <div class="pair">
+        <div class="field"><label for="weight">Title weight</label><select id="weight"></select></div>
+        <div class="field"><label for="caps">Title capitals</label><select id="caps"><option value="none">As written</option><option value="uppercase">All capitals</option><option value="lowercase">All lowercase</option></select></div>
+        <div class="field"><label for="titleSize">Title size <span class="value"></span></label><input type="range" id="titleSize" min="4" max="18" step=".1"></div>
+        <div class="field"><label for="textSize">Small text size <span class="value"></span></label><input type="range" id="textSize" min="50" max="200" data-unit="%"></div>
+        <div class="field"><label for="leading">Line spacing <span class="value"></span></label><input type="range" id="leading" min=".9" max="1.8" step=".05"></div>
+        <div class="field" id="trackingField"><label for="tracking">Letter spacing <span class="value"></span></label><input type="range" id="tracking" min="-8" max="20" step=".5"></div>
+      </div>
+      <label class="tick"><input type="checkbox" id="italic"> Italic title</label>
+      <details>
+        <summary>Use a different font</summary>
+        <form id="googleForm">
+          <label class="label" for="googleName">Google Fonts name</label>
+          <div class="row"><input type="text" id="googleName" placeholder="Playfair Display"><button class="btn">Add font</button></div>
+        </form>
+        <div><button class="btn" type="button" id="fontBtn">Upload a font file</button><input type="file" id="fontFile" accept=".woff2,.woff,.ttf,.otf" hidden></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Layout and color</h2>
+      <div class="field"><span class="label" id="alignLabel">Align text</span><div class="seg" id="align" role="group" aria-labelledby="alignLabel"><button type="button" value="left">Left</button><button type="button" value="center">Center</button><button type="button" value="right">Right</button></div></div>
+      <div class="pair">
+        <div class="field"><label for="pos">Height on image <span class="value"></span></label><input type="range" id="pos" min="0" max="100" data-unit="%"></div>
+        <div class="field"><label for="width">Text width <span class="value"></span></label><input type="range" id="width" min="30" max="100" data-unit="%"></div>
+        <div class="field"><label for="shade">Shading</label><select id="shade"><option value="even">Even</option><option value="top">Stronger at the top</option><option value="bottom">Stronger at the bottom</option></select></div>
+        <div class="field"><label for="dark">Shading strength <span class="value"></span></label><input type="range" id="dark" min="0" max="100" data-unit="%"></div>
+        <div class="field"><label for="shadow">Text shadow <span class="value"></span></label><input type="range" id="shadow" min="0" max="100" data-unit="%"></div>
+      </div>
+      <div class="row" style="gap:12px 24px">
+        <div><label class="label" for="ink">Text</label><input type="color" id="ink"></div>
+        <div><label class="label" for="tint">Shading</label><input type="color" id="tint"></div>
+        <div><label class="label" for="bg">Background</label><input type="color" id="bg"></div>
+      </div>
+      <p class="hint" style="margin-top:12px">Your size, layout and color choices are remembered in this browser.</p>
+    </section>
+
+    <section class="card">
+      <button class="btn" type="button" id="reset">Reset to defaults</button>
+      <p class="hint" style="margin-top:8px">Keeps the loaded post. Its original words, first image and fonts come back, and every other choice is reset.</p>
+    </section>
+  </div>
+</div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const note = (el, text, bad) => { el.textContent = text || ''; el.hidden = !text; el.classList.toggle('bad', !!bad); };
+
+/* ---------- Settings ---------- */
+// Remembered between visits. Everything tied to one post lives in `post` or its fields instead.
+const DEFAULTS = {size: '1080x1920', cw: 1080, ch: 1080, format: 'png', mono: false, titleSize: 8.4, textSize: 100, leading: 1.45, tracking: 1.5,
+  align: 'left', pos: 10, width: 92, shade: 'even', dark: 50, shadow: 0, ink: '#ffffff', tint: '#000000', bg: '#333333',
+  showTag: false, showSub: false, showBy: false, showCredit: true};
+const POST_DEFAULTS = {zoom: 100, title: '', tag: '', sub: '', by: '', credit: '', weight: '700', caps: 'none', italic: false};
+const STORE = 'ghost-social-images';
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(STORE + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(STORE + k, JSON.stringify(v)); } catch { /* private window */ } }
+};
+const S = {...DEFAULTS, ...POST_DEFAULTS};
+const saved = store.get('') || {};
+for (const k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) S[k] = saved[k];
+
+function showSetting(k) {
+  const el = $(k);
+  if (k === 'align') { for (const b of el.children) b.setAttribute('aria-pressed', b.value === S.align); return; }
+  if (el.type === 'checkbox') el.checked = S[k]; else el.value = S[k];
+  const out = el.type === 'range' && document.querySelector(`label[for=${k}] .value`);
+  if (out) out.textContent = S[k] + (el.dataset.unit || '');
+}
+function set(values) {
+  Object.assign(S, values);
+  Object.keys(values).forEach(showSetting);
+  $('customSize').hidden = S.size !== 'custom';
+  redraw();
+}
+function change(k, v) {
+  set({[k]: v});
+  if (k in DEFAULTS) store.set('', Object.fromEntries(Object.keys(DEFAULTS).map(k => [k, S[k]])));
+}
+for (const k of Object.keys(S)) {
+  if (k === 'align') { $(k).addEventListener('click', e => e.target.value && change(k, e.target.value)); continue; }
+  $(k).addEventListener('input', e => {
+    const el = e.target;
+    if (el.type === 'number') {           // wait for a usable number instead of fighting the typing
+      const n = Math.round(+el.value);
+      if (n >= 200 && n <= 4096) { S[k] = n; change(k, n); }
+      return;
+    }
+    change(k, el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value);
+    if (['tag', 'sub', 'by', 'credit'].includes(k)) {
+      const show = 'show' + k[0].toUpperCase() + k.slice(1);
+      if (!S[show]) set({[show]: true});
+    }
+  });
+  if ($(k).type === 'number') $(k).addEventListener('change', () => showSetting(k));
+}
+
+/* ---------- Reading from the blog ---------- */
+// Files come straight from the blog, through the post's own tab (the bookmark), or through a relay.
+// When none of those can read a post, the Content API below does.
+let bridge = null;
+const waiting = new Map();
+let nextId = 1;
+
+function viaBridge(url) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error('The post\'s tab did not answer. Keep it open, then click the bookmark there again.')); }, 30000);
+    waiting.set(id, m => {
+      clearTimeout(timer);
+      m.ok ? resolve(new Blob([m.buf], {type: m.type || ''})) : reject(new Error(m.err));
+    });
+    bridge.source.postMessage({t: 'get', id, url}, bridge.origin);
+  });
+}
+class HttpError extends Error {}
+async function tryFetch(url) {
+  // no-store: a copy the browser cached for a thumbnail lacks the permission header we need
+  const r = await fetch(url, {credentials: 'omit', cache: 'no-store'});
+  if (!r.ok) throw new HttpError('The site answered with error ' + r.status + '.');
+  return {blob: await r.blob(), url: r.url};
+}
+async function read(url) {
+  if (/^(data|blob):/i.test(url)) return tryFetch(url);
+  if (bridge && !bridge.source.closed) {
+    try { return {blob: await viaBridge(url), url}; } catch (e) {
+      try { return await tryFetch(url); } catch { throw e; }
+    }
+  }
+  try { return await tryFetch(url); } catch (e) {
+    if (e instanceof HttpError) throw e;
+    // A CDN may hold a copy saved without the permission header, so ask once for a fresh one
+    try { const u = new URL(url); u.searchParams.set('fresh', Date.now()); return {...await tryFetch(u), url}; } catch { /* still blocked */ }
+    const own = blogs()[new URL(url).host]?.relay, typed = $('relay').value.trim();
+    const relay = typed.includes('{url}') ? typed : own && own.replace(/\/$/, '') + '/?url={url}';
+    if (relay) return {...await tryFetch(relay.replace('{url}', () => encodeURIComponent(url))), url};
+    throw e;
+  }
+}
+
+/* ---------- Ghost's Content API ---------- */
+// Open to every website, so this works wherever the page is hosted. The key only reads published posts;
+// Ghost prints the same kind of key in every page of a blog for its search box.
+const BUILT_IN = {
+  'blog.agilebuckle.com': {api: 'https://blog.agilebuckle.com', key: 'eddb7f8cb7c066a19dc08ba356',
+    relay: ''}     // address of relay.js once it is deployed, such as https://social-relay.example.workers.dev
+};
+const blogs = () => ({...BUILT_IN, ...store.get('-blogs')});
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const isPreview = url => /\/p\/[\da-f-]{36}\/?$/i.test(new URL(url).pathname);
+
+async function ask(blog, path) {
+  let r;
+  try { r = await fetch(`${blog.api}/ghost/api/content/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(blog.key)}`, {credentials: 'omit'}); }
+  catch { throw new Error('Couldn\'t reach the blog. Check your connection and the blog\'s address.'); }
+  if (r.status === 401 || r.status === 403) throw new Error('The blog didn\'t accept the Content API key. Connect it again with a new key.');
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('The blog answered with error ' + r.status + '.');
+  return r.json();
+}
+// Other sites' stylesheets can be loaded but not read, which is enough to learn that one exists
+const hasStyles = href => new Promise(done => {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.media = 'not all'; l.href = href;      // never applied to this page
+  l.onload = () => { l.remove(); done(true); };
+  l.onerror = () => { l.remove(); done(false); };
+  document.head.append(l);
+});
+const esc = t => String(t || '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+// The API gives the post without its theme, so rebuild a page like the one the theme would make.
+async function viaApi(blog, url) {
+  const slug = new URL(url).pathname.split('/').filter(Boolean).pop();
+  if (!slug) throw new Error('That is the blog\'s home page. Paste the link to one post.');
+  const [settings, post] = await Promise.all([
+    ask(blog, 'settings/'),
+    ask(blog, `posts/slug/${slug}/?include=authors,tags`).then(async d => (d || await ask(blog, `pages/slug/${slug}/?include=authors,tags`)))
+  ]);
+  const p = (post?.posts || post?.pages)?.[0], site = settings?.settings || {};
+  if (!p) throw new Error('The blog has no published post at that address.');
+  const base = site.url || url;
+  const ld = {'@type': 'Article', headline: p.title, image: p.feature_image, author: (p.authors || []).map(a => ({name: a.name})), publisher: {name: site.title}, keywords: p.primary_tag?.name};
+  // Official themes, and most others, keep their styles at the first address
+  let sheets = '';
+  for (const f of ['built/screen.css', 'css/screen.css', 'css/style.css', 'css/main.css']) {
+    const href = new URL('assets/' + f, base).href;
+    if (await hasStyles(href)) { sheets = `<link rel="stylesheet" href="${esc(href)}">`; break; }
+  }
+  const html = `<!DOCTYPE html><html lang="${esc(site.lang)}" dir="${/^(ar|fa|he|ur)\b/.test(site.lang) ? 'rtl' : 'ltr'}"><head><title>${esc(p.title)}</title>
+    <meta name="description" content="${esc(p.custom_excerpt || p.excerpt)}">
+    <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}<\/script>${sheets}${site.codeinjection_head || ''}${p.codeinjection_head || ''}</head>
+    <body class="post-template has-sans-title has-sans-body"><div class="site"><main class="site-main gh-main"><article class="single post gh-article">
+    <header class="single-header gh-article-header gh-canvas"><h1 class="single-title gh-article-title article-title post-title is-title">${esc(p.title)}</h1>
+    ${p.feature_image ? `<figure class="gh-article-image"><img src="${esc(p.feature_image)}" alt="${esc(p.feature_image_alt)}"><figcaption>${p.feature_image_caption || ''}</figcaption></figure>` : ''}</header>
+    <div class="single-content gh-content gh-canvas is-body">${p.html || ''}</div></article></main></div></body></html>`;
+  return {html, url: p.url || url, locked: p.access === false};
+}
+$('blogForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  let api = $('apiUrl').value.trim();
+  const key = $('apiKey').value.trim();
+  if (!/^https?:\/\//i.test(api)) api = 'https://' + api;
+  if (/^[\da-f]+:[\da-f]+$/i.test(key)) return note($('blogStatus'), 'That is an Admin API key, which can change your blog. Copy the Content API key instead.', true);
+  if (!/^[\da-f]{20,}$/i.test(key)) return note($('blogStatus'), 'That doesn\'t look like a Content API key.', true);
+  note($('blogStatus'), 'Connecting…');
+  try {
+    const blog = {api: new URL(api).href.replace(/\/(ghost\/.*)?$/, ''), key};
+    const {settings} = await ask(blog, 'settings/') || {};
+    if (!settings) throw new Error('No Ghost blog was found at that address.');
+    store.set('-blogs', {...store.get('-blogs'), [new URL(settings.url || api).host]: blog});
+    $('apiKey').value = '';
+    note($('blogStatus'), `Connected to ${settings.title}. Paste a link to one of its posts above.`);
+  } catch (x) { note($('blogStatus'), x instanceof TypeError ? 'That API URL isn\'t a web address.' : x.message, true); }
+});
+
+/* ---------- Understanding the post ---------- */
+const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+const abs = (u, base) => { try { const x = new URL(u, base); return /^https?:|^data:/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+const SIZED = /\/content\/images\/size\/w\d+(h\d+)?\/(format\/\w+\/)?/;
+const original = u => u.replace(SIZED, '/content/images/');
+// The same photo at two sizes should count once
+const imageKey = u => { const o = original(u); return /^data:/.test(o) ? o : o.replace(/^https?:/, '').replace(/[?#].*$/, ''); };
+
+function widest(srcset, base) {
+  let best = '', w = 0;
+  for (const m of (srcset || '').matchAll(/(\S+)\s+([\d.]+)[wx]\s*(?:,|$)/g)) if (+m[2] > w) { w = +m[2]; best = abs(m[1], base); }
+  return best;
+}
+function largeUnsplash(u) {
+  if (!/^https:\/\/images\.unsplash\.com\//.test(u)) return u;
+  const x = new URL(u);
+  if (+x.searchParams.get('w') < 2400) x.searchParams.set('w', 2400);
+  return x.href;
+}
+function postData(doc) {   // Ghost's structured data
+  for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const found = [].concat(JSON.parse(s.textContent)).flatMap(x => x['@graph'] || x).find(x => /Article|BlogPosting|WebPage/.test(x['@type']));
+      if (found) return found;
+    } catch { /* not ours */ }
+  }
+  return {};
+}
+function findTitle(doc, wanted) {
+  const all = [...doc.querySelectorAll('h1')].filter(h => clean(h.textContent));
+  const inBody = h => h.closest('.gh-content,.post-content,.kg-card');
+  return all.find(h => !inBody(h) && wanted.includes(clean(h.textContent)))
+    || all.find(h => !inBody(h) && h.closest('article,main'))
+    || all.find(h => !inBody(h)) || null;
+}
+const content = doc => doc.querySelector('.gh-content,.post-content,.article-content,.entry-content,.kg-canvas');
+
+function parsePost(html, url) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const base = abs(doc.querySelector('base[href]')?.getAttribute('href') || url, url);
+  const meta = n => clean(doc.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content);
+  const ld = postData(doc);
+  const heading = findTitle(doc, [clean(ld.headline), meta('og:title'), clean(doc.title)].filter(Boolean));
+  heading?.setAttribute('data-social-title', '');
+  const body = content(doc);
+  (body?.querySelector(':scope > p') || body)?.setAttribute('data-social-body', '');
+
+  const root = heading?.closest('article') || body?.closest('article,main') || doc.querySelector('article,main') || doc.body;
+  const ldImage = typeof ld.image === 'string' ? ld.image : ld.image?.url;
+  const metaImages = [ldImage, meta('og:image'), meta('twitter:image')].map(u => u && abs(u, base)).filter(Boolean);
+  const metaKeys = new Set(metaImages.map(imageKey));
+  const images = new Map();
+  const add = (sources, caption = '', alt = '', by = '') => {
+    sources = [...new Set(sources.filter(Boolean))];
+    if (!sources.length) return;
+    const key = imageKey(sources[0]);
+    const old = images.get(key);
+    if (old) { old.caption ||= caption; old.alt ||= alt; old.by ||= by; old.sources = [...new Set([...old.sources, ...sources])]; return; }
+    images.set(key, {thumb: sources[0], sources: [...new Set([largeUnsplash(original(sources[0])), ...sources.slice(1), sources[0]])], caption, alt, by});
+  };
+  // Page furniture around the post. Only looked for inside the post: themes put words like "logo" on the whole page's body tag.
+  const SKIP = 'nav,footer,aside,.gh-feed,.post-card,.gh-card,[class*=author],[class*=avatar],[class*=byline],[class*=logo],[class*=related],[class*=comments]';
+  const LINKED = '.kg-bookmark-card,noscript';     // pictures that belong to other sites, and lazy-load copies
+  const inPost = el => {
+    if (el.closest(LINKED)) return false;
+    if (body?.contains(el)) return true;           // everything the writer put in the post counts
+    const hit = root.contains(el) && el.closest(SKIP);
+    return root.contains(el) && !(hit && hit !== root && root.contains(hit));
+  };
+  if (ldImage) add([abs(ldImage, base)]);          // the feature image, even if the theme doesn't show it
+  for (const img of doc.querySelectorAll('img')) {
+    const at = n => img.getAttribute(n);
+    const src = abs(at('data-src') || at('src') || '', base) || widest(at('srcset') || at('data-srcset'), base);
+    if (!src || (!metaKeys.has(imageKey(src)) && !inPost(img))) continue;
+    if (/^data:/.test(src) && src.length < 2000) continue;   // lazy-load placeholder
+    if (+at('width') && +at('width') < 100) continue;
+    const figure = img.closest('figure');
+    add([src, widest(at('srcset') || at('data-srcset'), base)], clean(figure?.querySelector('figcaption')?.textContent), clean(at('alt')),
+      clean(figure?.querySelector('figcaption a[href*="unsplash.com/@"]')?.textContent));
+  }
+  for (const el of root.querySelectorAll('[style*="background-image"]')) {
+    const m = /background-image\s*:\s*url\(\s*(['"]?)(.*?)\1\s*\)/i.exec(el.getAttribute('style'));
+    if (m && inPost(el)) add([abs(m[2], base)]);
+  }
+  if (!images.size) metaImages.forEach(u => add([u]));
+
+  const author = clean([].concat(ld.author || []).map(a => a.name).filter(Boolean).join(', '));
+  const site = meta('og:site_name') || clean(ld.publisher?.name) || new URL(url).hostname;
+  return {doc, base, images: [...images.values()],
+    title: clean(heading?.textContent) || clean(ld.headline) || meta('og:title') || clean(doc.title),
+    sub: clean(doc.querySelector('.gh-article-excerpt,.article-excerpt,.post-excerpt,.post-full-custom-excerpt')?.textContent) || meta('description') || meta('og:description'),
+    tag: meta('article:tag') || clean([].concat(ld.keywords || '').join(',').split(',')[0]),
+    by: [author, site].filter(Boolean).join(' · '),
+    dir: doc.documentElement.dir === 'rtl' || doc.body.dir === 'rtl' ? 'rtl' : 'ltr'};
+}
+
+/* ---------- Fonts ---------- */
+// The post is laid out in a hidden frame that cannot run scripts. The browser then says which font the theme gives the title.
+async function themeStyles(post) {
+  const doc = post.doc.cloneNode(true);
+  doc.querySelectorAll('script,iframe,object,embed,video,audio,source,base,meta[http-equiv]').forEach(e => e.remove());
+  doc.querySelectorAll('img').forEach(e => { e.removeAttribute('src'); e.removeAttribute('srcset'); });
+  for (const l of doc.querySelectorAll('link')) {
+    if (l.rel === 'preload' && l.getAttribute('as') === 'style') l.rel = 'stylesheet';   // styles that a script would switch on
+    if (l.getAttribute('media') === 'print' && l.hasAttribute('onload')) l.removeAttribute('media');
+    if (!/\bstylesheet\b/i.test(l.rel)) l.remove();
+  }
+  const base = doc.createElement('base'); base.href = post.base;
+  const csp = doc.createElement('meta'); csp.httpEquiv = 'Content-Security-Policy';
+  csp.content = "default-src 'none'; style-src * data: 'unsafe-inline'";
+  doc.head.prepend(csp, base);
+  const frame = document.createElement('iframe');
+  frame.id = 'probe'; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('sandbox', 'allow-same-origin');
+  frame.srcdoc = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+  try {
+    await new Promise(done => { frame.onload = done; setTimeout(done, 12000); document.body.append(frame); });
+    const d = frame.contentDocument;
+    const look = el => {
+      const c = frame.contentWindow.getComputedStyle(el);
+      return {family: c.fontFamily, weight: c.fontWeight, italic: /italic|oblique/.test(c.fontStyle), caps: c.textTransform};
+    };
+    const body = look(d.querySelector('[data-social-body]') || d.body);
+    const t = d.querySelector('[data-social-title]') || d.querySelector('h1,h2');
+    return {title: t ? look(t) : body, body, styled: d.styleSheets.length > (d.querySelectorAll('style').length)};
+  } finally { frame.remove(); }
+}
+
+async function collectFaces(post) {
+  const faces = [], seen = new Set(), failed = [];
+  async function scan(css, base, depth) {
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const jobs = [];
+    for (const m of css.matchAll(/@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^\s"');]+))/gi)) jobs.push(sheet(abs(m[1] || m[2] || m[3], base), depth + 1));
+    for (const m of css.matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+      const d = n => (new RegExp('(?:^|[;\\s])' + n + '\\s*:\\s*([^;]+)', 'i').exec(m[1]) || [])[1]?.trim();
+      const urls = [...m[1].matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)(?:\s*format\(\s*['"]?([\w-]+))?/gi)]
+        .map(u => ({url: abs(u[1] ?? u[2] ?? u[3], base), kind: (u[4] || '').toLowerCase()}))
+        .filter(u => u.url && !/embedded|svg/.test(u.kind) && !/\.(eot|svg)([?#]|$)/i.test(u.url));
+      const rank = u => /woff2/.test(u.kind + u.url) ? 0 : /woff/.test(u.kind + u.url) ? 1 : 2;
+      urls.sort((a, b) => rank(a) - rank(b));
+      if (!d('font-family') || !urls.length) continue;
+      faces.push({family: unquote(d('font-family')), weight: (d('font-weight') || '400').replace('normal', '400').replace('bold', '700'),
+        style: d('font-style') || 'normal', range: d('unicode-range') || 'U+0-10FFFF', stretch: d('font-stretch') || 'normal', urls: urls.map(u => u.url)});
+    }
+    await Promise.all(jobs);
+  }
+  async function sheet(url, depth) {
+    if (!url || seen.has(url) || depth > 4) return;
+    seen.add(url);
+    try { const r = await read(url); await scan(await r.blob.text(), r.url, depth); } catch { failed.push(url); }
+  }
+  await Promise.all([...post.doc.querySelectorAll('link[href],style')].map(el => {
+    if (el.tagName === 'STYLE') return scan(el.textContent, post.base, 0);
+    if (/\bstylesheet\b/i.test(el.rel) || (el.rel === 'preload' && el.getAttribute('as') === 'style')) return sheet(abs(el.getAttribute('href'), post.base), 0);
+  }));
+  return {faces, failed};
+}
+const unquote = s => s.trim().replace(/^(['"])(.*)\1$/, '$2');
+const families = s => (s.match(/"[^"]*"|'[^']*'|[^,]+/g) || []).map(unquote).filter(Boolean);
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|math|emoji|-apple-system|blinkmacsystemfont)$/i;
+const css = f => GENERIC.test(f) ? f : JSON.stringify(f);
+
+const fonts = {};     // choice -> {label, stack, faces, web}
+let fontCount = 0;
+function makeFont(label, familyList, faces) {
+  const names = families(familyList), used = [];
+  const stack = names.map(n => {
+    const mine = faces.filter(f => f.family.toLowerCase() === n.toLowerCase());
+    if (!mine.length) return css(n);
+    const alias = 'social-' + (++fontCount);     // so a theme's font never restyles this page
+    mine.forEach(f => used.push({...f, alias}));
+    return `"${alias}"`;
+  });
+  const web = names.find(n => faces.some(f => f.family.toLowerCase() === n.toLowerCase()));
+  return {label, name: web || names[0] || 'sans-serif', web: !!web, stack: stack.concat('sans-serif').join(','), faces: used};
+}
+const inRange = (range, text) => {
+  const spans = range.split(',').map(r => {
+    const m = /U\+([\dA-F?]+)(?:-([\dA-F]+))?/i.exec(r);
+    return m ? [parseInt(m[1].replace(/\?/g, '0'), 16), parseInt(m[2] || m[1].replace(/\?/g, 'F'), 16)] : [0, 0x10FFFF];
+  });
+  return [...text].some(c => spans.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b));
+};
+const fontFiles = new Map();   // one file often holds every weight
+function fontFile(url) {
+  if (!fontFiles.has(url)) fontFiles.set(url, read(url).then(r => r.blob).catch(e => { fontFiles.delete(url); throw e; }));
+  return fontFiles.get(url);
+}
+// Fetch only the font files the current words need
+function loadFont(font, text) {
+  const normal = font.faces.filter(f => inRange(f.range, text));
+  return Promise.all(normal.map(f => f.ready ||= (async () => {
+    for (const url of f.urls) {
+      try {
+        const blob = await fontFile(url);
+        const face = new FontFace(f.alias, await blob.arrayBuffer(), {weight: f.weight, style: f.style, unicodeRange: f.range, stretch: f.stretch});
+        await face.load();
+        document.fonts.add(face);
+        return true;
+      } catch { /* try the next file type */ }
+    }
+    return false;
+  })()));
+}
+const WEIGHTS = {100: 'Thin', 200: 'Extra light', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black'};
+function fillFonts() {
+  for (const id of ['titleFont', 'textFont']) {
+    const was = $(id).value;
+    $(id).replaceChildren(...Object.entries(fonts).map(([k, f]) => new Option(f.label, k)));
+    $(id).value = fonts[was] ? was : id === 'titleFont' ? 'title' : 'body';
+  }
+}
+function fillWeights() {
+  const f = fonts[$('titleFont').value], out = new Set();
+  for (const x of f.faces) {
+    const [a, b = a] = x.weight.split(/\s+/).map(Number);
+    if (a === b) out.add(a); else for (let w = Math.ceil(a / 100) * 100; w <= b; w += 100) out.add(w);
+  }
+  if (!f.faces.length) [400, 700].forEach(w => out.add(w));
+  if ($('titleFont').value === 'title') out.add(+S.weight);
+  const list = [...out].filter(w => w > 0).sort((a, b) => a - b);
+  $('weight').replaceChildren(...list.map(w => new Option(WEIGHTS[w] || w, w)));
+  const nearest = list.reduce((a, b) => Math.abs(b - S.weight) < Math.abs(a - S.weight) ? b : a);
+  set({weight: String(nearest)});
+}
+$('titleFont').addEventListener('change', fillWeights);
+$('textFont').addEventListener('change', () => redraw());
+
+function addFont(key, font) {
+  fonts[key] = font;
+  fillFonts();
+  $('titleFont').value = $('textFont').value = key;
+  fillWeights();
+}
+async function googleFaces(name) {
+  // This older address skips weights a font doesn't have; the newer one refuses the request
+  const all = [100, 200, 300, 400, 500, 600, 700, 800, 900].flatMap(w => [w, w + 'i']).join(',');
+  const url = `https://fonts.googleapis.com/css?family=${encodeURIComponent(name)}:${all}&display=swap`;
+  const {faces} = await collectFaces({base: url, doc: new DOMParser().parseFromString(`<link rel="stylesheet" href="${url.replace(/&/g, '&amp;')}">`, 'text/html')});
+  return faces;
+}
+$('googleForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = clean($('googleName').value);
+  if (!name) return;
+  note($('fontStatus'), 'Getting ' + name + '…');
+  try {
+    const faces = await googleFaces(name);
+    if (!faces.length) throw 0;
+    addFont('google:' + name.toLowerCase(), makeFont(faces[0].family, JSON.stringify(faces[0].family), faces));
+    note($('fontStatus'), '');
+  } catch { note($('fontStatus'), `Couldn't find “${name}” on Google Fonts. Check the spelling, including capitals.`, true); }
+});
+$('fontBtn').addEventListener('click', () => $('fontFile').click());
+$('fontFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const alias = 'social-' + (++fontCount);
+    const face = new FontFace(alias, await file.arrayBuffer(), {weight: '100 900'});
+    await face.load(); document.fonts.add(face);
+    addFont('file:' + file.name, {label: file.name, name: file.name, web: true, stack: `"${alias}",sans-serif`, faces: []});
+    note($('fontStatus'), '');
+  } catch { note($('fontStatus'), 'That file could not be read as a font.', true); }
+});
+
+/* ---------- Picking an image ---------- */
+let photo = null, pan = {x: .5, y: .5}, picked = null, imageJob = 0;
+// Only Unsplash photos get a credit. Anything else is taken to be the writer's own.
+function unsplashCredit({url = '', caption = '', by = '', name = ''}) {
+  const written = /\b(?:photo|image|picture|illustration)\s+by\s+.+?(?:\/|\bon\b|\bfrom\b|\bvia\b)\s*unsplash\b/i.exec(caption);
+  if (written) return written[0];
+  // Files downloaded from Unsplash are named first-last-<11 character id>-unsplash.jpg
+  const file = /([^\/]+?)-[\w-]{11}-unsplash(?:-\d+)?(?:[ _(][^\/]*)?\.\w+$/i.exec(name || decodeURI(url.replace(/[?#].*$/, '')));
+  if (!by && file) by = file[1].replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, c => c.toUpperCase());
+  if (by) return `Photo by ${by} / Unsplash`;
+  return /^https?:\/\/(images|plus)\.unsplash\.com\//.test(url) ? 'Photo from Unsplash' : '';
+}
+
+async function decode(blob) {
+  const src = URL.createObjectURL(blob);
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+    let w = img.naturalWidth, h = img.naturalHeight;
+    if (!w) throw 0;
+    // Camera originals are far bigger than any social image and make phones crawl
+    const k = Math.min(1, 4000 / Math.max(w, h));
+    w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, w, h);
+    return c;
+  } catch { throw new Error('This browser cannot open that image type.'); }
+  finally { URL.revokeObjectURL(src); }
+}
+function usePhoto(img, credit = '', caption = '') {
+  photo = img; pan = {x: .5, y: .5};
+  $('useCaption').hidden = !caption || !!credit;
+  $('useCaption').onclick = () => { change('credit', caption); change('showCredit', true); };
+  $('dragHint').hidden = !img;
+  set({zoom: 100, credit});
+}
+function markPicked(button) {
+  picked = button;
+  for (const b of $('thumbs').children) b.setAttribute('aria-pressed', b === button);
+}
+async function pickImage(image, button) {
+  const job = ++imageJob;
+  markPicked(button);
+  note($('imageStatus'), 'Loading image…');
+  let error;
+  for (const url of image.sources) {
+    try {
+      const img = await decode((await read(url)).blob);
+      if (job !== imageJob) return;
+      usePhoto(img, unsplashCredit({...image, url: image.sources[0]}), image.caption);
+      note($('imageStatus'), '');
+      return;
+    } catch (e) { error = e; }
+    if (job !== imageJob) return;
+  }
+  usePhoto(null);
+  note($('imageStatus'), (error instanceof TypeError ? 'The site hosting this image won\'t let this page use it.' : error.message) + ' You can save the image from your post and upload it here.', true);
+}
+$('uploadBtn').addEventListener('click', () => $('upload').click());
+$('upload').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const job = ++imageJob;
+  try {
+    const img = await decode(file);
+    if (job !== imageJob) return;
+    markPicked(null); usePhoto(img, unsplashCredit({name: file.name})); note($('imageStatus'), '');
+  } catch (err) { note($('imageStatus'), err.message, true); }
+});
+$('plainBtn').addEventListener('click', () => { ++imageJob; markPicked(null); usePhoto(null); note($('imageStatus'), ''); });
+
+/* ---------- Loading a post ---------- */
+let postJob = 0, direction = 'ltr';
+let loaded = null, firstImage = null;     // the post as it arrived, for the reset button
+function startPost() {
+  set({...loaded});
+  $('titleFont').value = $('textFont').value = '';
+  fillFonts(); fillWeights();
+}
+function startImage() {
+  if (firstImage) return pickImage(firstImage, $('thumbs').children[0]);
+  ++imageJob; usePhoto(null);
+  note($('imageStatus'), 'This post has no images. Upload one or use a plain background.');
+}
+$('reset').addEventListener('click', () => {
+  store.set('', {});
+  set({...DEFAULTS});
+  if (loaded) { startPost(); startImage(); return; }
+  // No post to go back to, so keep the words and image and reset the rest
+  pan = {x: .5, y: .5};
+  set({zoom: 100, weight: POST_DEFAULTS.weight, caps: 'none', italic: false});
+  $('titleFont').value = $('textFont').value = '';
+  fillFonts(); fillWeights();
+});
+async function openPost(html, url, job) {
+  const post = parsePost(html, url);
+  if (!post.title && !post.images.length) throw new Error('No post was found at that link.');
+  note($('status'), 'Reading the theme\'s fonts…');
+  const [look, {faces, failed}] = await Promise.all([themeStyles(post), collectFaces(post)]);
+  if (job !== postJob) return;
+  // The theme's own font files can be off limits. The name isn't, and Google Fonts usually has the same font.
+  const wanted = [...new Set([look.title, look.body].map(l => families(l.family)[0]))]
+    .filter(n => n && !GENERIC.test(n) && !faces.some(f => f.family.toLowerCase() === n.toLowerCase()));
+  for (const got of await Promise.all(wanted.map(n => googleFaces(n).catch(() => [])))) faces.push(...got);
+  if (job !== postJob) return;
+  for (const k in fonts) if (k === 'title' || k === 'body') delete fonts[k];
+  const t = makeFont('', look.title.family, faces), b = makeFont('', look.body.family, faces);
+  t.label = `${t.name} (theme title)`; b.label = `${b.name} (theme text)`;
+  const others = {...fonts};
+  for (const k in fonts) delete fonts[k];
+  Object.assign(fonts, {title: t, body: b}, others);
+  direction = post.dir; firstImage = post.images[0] || null;
+  $('thumbs').replaceChildren(...post.images.map((im, i) => {
+    const button = document.createElement('button'), img = new Image();
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Image ' + (i + 1) + (im.alt || im.caption ? ': ' + (im.alt || im.caption) : ''));
+    img.alt = ''; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy';
+    // Ghost keeps small copies of uploaded images; fall back to the full one
+    img.onerror = () => { img.onerror = null; img.src = im.thumb; };
+    img.src = original(im.thumb).replace(/\/content\/images\/(?=\d{4}\/)/, '/content/images/size/w600/').replace(/^(https:\/\/images\.unsplash\.com\/.*[?&]w=)\d+/, '$1300');
+    button.append(img);
+    button.addEventListener('click', () => pickImage(im, button));
+    return button;
+  }));
+  loaded = {...POST_DEFAULTS, title: post.title, tag: post.tag, sub: post.sub, by: post.by, weight: look.title.weight, italic: look.title.italic,
+    caps: ['uppercase', 'lowercase'].includes(look.title.caps) ? look.title.caps : 'none'};
+  startPost();
+  const missing = !t.web && !GENERIC.test(t.name);
+  note($('fontStatus'), missing ? `The theme asks for ${t.name}, but no font file for it ${failed.length ? 'could be read' : 'was found in the theme'} or on Google Fonts. It will only look right if ${t.name} is installed on this device. You can upload it below.`
+    : look.styled ? '' : 'This blog\'s theme couldn\'t be read, so a system font is showing. You can add the right one below.');
+  $('editor').hidden = false;
+  note($('status'), '');
+  if (matchMedia('(max-width:640px)').matches) $('editor').scrollIntoView();
+  startImage();
+}
+
+async function loadLink() {
+  let url = $('url').value.trim();
+  if (!url) return $('url').focus();
+  if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+  try { url = new URL(url); } catch { return note($('status'), 'That doesn\'t look like a link.', true); }
+  if (!/^https?:$/.test(url.protocol)) return note($('status'), 'The link should start with https://', true);
+  if (/\/ghost\/?$/.test(url.pathname)) return note($('status'), 'That is the Ghost editor\'s address. In the editor, open Preview and copy the preview link from there.', true);
+  const job = ++postJob;
+  bridge = null;
+  $('loadBtn').disabled = true;
+  note($('status'), 'Loading post…');
+  try {
+    const blog = blogs()[url.host], preview = isPreview(url.href);
+    const direct = LOCAL || url.origin === self.origin;
+    let got;
+    if (direct || !blog || preview) {
+      try { const r = await read(url.href); got = {html: await r.blob.text(), url: r.url}; } catch (e) {
+        if (!(e instanceof TypeError)) throw e;      // blocked, so try another way
+      }
+    }
+    if (!got && preview) {
+      $('help').open = true;
+      throw new Error('Ghost doesn\'t show drafts to other websites. Use the bookmark below, or set up the relay (the README shows how).');
+    }
+    if (!got && !blog) {
+      $('setup').open = true;
+      $('apiUrl').value ||= url.origin;
+      throw new Error('This blog isn\'t connected yet. Connect it below, then load the post again.');
+    }
+    got ||= await viaApi(blog, url.href);
+    if (job !== postJob) return;
+    await openPost(got.html, got.url, job);
+    if (got.locked && job === postJob) note($('status'), 'This post is for members only, so Ghost leaves out the images after its paywall.');
+  } catch (e) { if (job === postJob) note($('status'), e.message, true); }
+  finally { if (job === postJob) $('loadBtn').disabled = false; }
+}
+$('loadForm').addEventListener('submit', e => { e.preventDefault(); loadLink(); });
+$('manualBtn').addEventListener('click', () => { $('editor').hidden = false; $('upload').click(); redraw(); });
+
+/* ---------- The bookmark ---------- */
+const HERE = location.origin + location.pathname;
+// Runs on the post's page. Sends the page here, then fetches files on request, for this page only.
+const sender = function (tool) {
+  const origin = new URL(tool).origin, w = open(tool + '#post', '_blank');
+  if (!w) { alert('Allow pop-ups for this site, then click the bookmark again.'); return; }
+  addEventListener('message', async e => {
+    if (e.source !== w || e.origin !== origin || !e.data) return;
+    const {t, id, url} = e.data;
+    if (t === 'ready') w.postMessage({t: 'page', url: location.href, html: document.documentElement.outerHTML}, origin);
+    if (t === 'get') {
+      try {
+        const r = await fetch(url, {credentials: 'omit', cache: 'no-store'});
+        if (!r.ok) throw new Error('The site answered with error ' + r.status + '.');
+        const buf = await r.arrayBuffer();
+        w.postMessage({t: 'got', id, ok: true, type: r.headers.get('content-type'), buf}, origin, [buf]);
+      } catch (x) { w.postMessage({t: 'got', id, ok: false, err: x.message}, origin); }
+    }
+  });
+};
+if (location.protocol === 'file:') {
+  $('bookmarkHelp').hidden = true; $('fileHelp').hidden = false; $('help').open = true;
+} else {
+  $('bookmark').href = 'javascript:' + encodeURIComponent(`(${sender})(${JSON.stringify(HERE)})`);
+}
+$('bookmark').addEventListener('click', e => { e.preventDefault(); note($('status'), 'Drag that button to your bookmarks bar, then click it while you\'re looking at a post.'); });
+$('copyBookmark').addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText($('bookmark').href); e.target.textContent = 'Copied'; }
+  catch { prompt('Copy this address:', $('bookmark').href); }
+});
+if (location.hash === '#post' && window.opener) {
+  let heard = false;
+  addEventListener('message', async e => {
+    if (e.source !== window.opener || !e.data) return;
+    if (e.data.t === 'got') { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); }
+    if (e.data.t === 'page' && !heard) {
+      heard = true;
+      bridge = {source: e.source, origin: e.origin};
+      const job = ++postJob;
+      $('url').value = e.data.url;
+      try { await openPost(e.data.html, e.data.url, job); } catch (x) { if (job === postJob) note($('status'), x.message, true); }
+    }
+  });
+  note($('status'), 'Getting the post from its tab…');
+  window.opener.postMessage({t: 'ready'}, '*');
+  setTimeout(() => { if (!heard) note($('status'), 'The post\'s tab didn\'t answer. Go back to it and click the bookmark again.', true); }, 8000);
+}
+if (LOCAL || Object.values(blogs()).some(b => b.relay)) $('urlHint').textContent = 'A published post, or a preview link from Ghost\'s Preview screen.';
+$('relay').value = store.get('-relay') || '';
+$('relay').addEventListener('change', e => store.set('-relay', e.target.value.trim()));
+
+/* ---------- Drawing ---------- */
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+const canTrack = 'letterSpacing' in ctx;
+$('trackingField').hidden = !canTrack;
+const rgba = (hex, a) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`;
+const dims = () => S.size === 'custom' ? [S.cw, S.ch] : S.size.split('x').map(Number);
+const cased = t => S.caps === 'uppercase' ? t.toLocaleUpperCase() : S.caps === 'lowercase' ? t.toLocaleLowerCase() : t;
+
+function setFont(style) {
+  ctx.font = `${style.italic ? 'italic ' : ''}${style.weight} ${style.px}px ${style.stack}`;
+  if (canTrack) ctx.letterSpacing = (style.tracking || 0) / 100 * style.px + 'px';
+}
+// Words, or single characters in scripts that don't use spaces
+const pieces = line => line.match(/\s*(?:[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff][\u3001\u3002\uff01\uff0c\uff1f]*|[^\s\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]+)/g) || [''];
+function wrap(text, style, max) {
+  setFont(style);
+  const lines = [];
+  let fits = true;
+  for (const para of text.trim().split('\n')) {
+    let line = '';
+    for (const p of pieces(para)) {
+      if (line && ctx.measureText(line + p).width > max) { lines.push(line); line = p.trimStart(); }
+      else line = line ? line + p : p.trimStart();
+      if (ctx.measureText(line).width > max) fits = false;
+    }
+    lines.push(line);
+  }
+  return {lines, fits};
+}
+function photoBox(W, H) {
+  const k = Math.max(W / photo.width, H / photo.height) * S.zoom / 100;
+  const w = photo.width * k, h = photo.height * k;
+  return {w, h, x: (W - w) * pan.x, y: (H - h) * pan.y};
+}
+
+function draw() {
+  const [W, H] = dims();
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.shadowColor = 'transparent';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
+  if (photo) {
+    const b = photoBox(W, H);
+    ctx.drawImage(photo, b.x, b.y, b.w, b.h);
+    if (S.mono) { ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
+    const a = S.dark / 100;
+    if (S.shade === 'even') ctx.fillStyle = rgba(S.tint, a);
+    else {
+      const g = ctx.createLinearGradient(0, S.shade === 'top' ? 0 : H, 0, S.shade === 'top' ? H : 0);
+      g.addColorStop(0, rgba(S.tint, a)); g.addColorStop(.35, rgba(S.tint, a * .75)); g.addColorStop(.8, rgba(S.tint, 0));
+      ctx.fillStyle = g;
+    }
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const u = Math.min(W, Math.sqrt(W * H));      // one unit that suits tall and wide shapes
+  const margin = u * .083, edge = u * .034, small = S.textSize / 100;
+  const body = fonts[$('textFont').value], head = fonts[$('titleFont').value];
+  const max = (W - 2 * margin) * S.width / 100;
+  const text = (px, weight = 400) => ({stack: body.stack, weight, px: px * u * small});
+  ctx.fillStyle = S.ink; ctx.textBaseline = 'alphabetic'; ctx.direction = direction;
+  if (S.shadow) { ctx.shadowColor = `rgba(0,0,0,${S.shadow / 100})`; ctx.shadowBlur = u * .02; ctx.shadowOffsetY = u * .003; }
+
+  // Bottom row: author on the left, credit on the right, stacked when they would touch
+  const room = W - 2 * edge;
+  const foot = (str, px) => {
+    const st = text(px); setFont(st);
+    const w = ctx.measureText(str).width;
+    if (w > room) { st.px *= room / w; }
+    return {str, st, w: Math.min(w, room)};
+  };
+  const credit = S.showCredit && S.credit.trim() && foot(S.credit.trim(), .0275);
+  const by = S.showBy && S.by.trim() && foot(S.by.trim(), .032);
+  let floor = H - edge;
+  const footLine = (f, x, align) => { setFont(f.st); ctx.textAlign = align; ctx.fillText(f.str, x, floor - f.st.px * .2); };
+  if (credit) footLine(credit, W - edge, 'right');
+  if (by) {
+    if (credit && by.w + credit.w + edge > room) floor -= credit.st.px * 1.5;
+    footLine(by, edge, 'left');
+  }
+  const last = by || credit;
+  if (last) floor -= last.st.px * 1.5;
+
+  // Title block, made smaller if it would not fit
+  const top = margin, bottom = Math.min(H - margin, last ? floor - margin * .3 : H);
+  let blocks, height, scale = 1;
+  for (let i = 0; i < 40; i++) {
+    blocks = []; height = 0;
+    let fits = true;
+    const add = (str, st, leading, gap) => {
+      if (!str.trim()) return;
+      st.px *= scale;
+      const r = wrap(str, st, max);
+      if (!r.fits) fits = false;
+      if (blocks.length) height += gap * u * scale;
+      blocks.push({lines: r.lines, st, step: st.px * leading, y: height});
+      height += r.lines.length * st.px * leading;
+    };
+    if (S.showTag) add(S.tag, text(.034, 700), 1.3, 0);
+    add(cased(S.title), {stack: head.stack, weight: S.weight, italic: S.italic, tracking: S.tracking, px: S.titleSize / 100 * u}, S.leading, .015);
+    if (S.showSub) add(S.sub, text(.04), 1.4, .025);
+    if (fits && height <= bottom - top) break;
+    scale *= .94;
+  }
+  const y0 = top + Math.max(0, bottom - top - height) * S.pos / 100;
+  const x = {left: margin, center: W / 2, right: W - margin}[S.align];
+  for (const b of blocks) {
+    setFont(b.st); ctx.textAlign = S.align;
+    const m = ctx.measureText('Hg');
+    const asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
+    b.lines.forEach((l, i) => ctx.fillText(l, x, y0 + b.y + i * b.step + (b.step - asc - desc) / 2 + asc));
+  }
+}
+
+let drawJob = 0, painted = Promise.resolve();
+function redraw() {
+  if ($('editor').hidden) return painted;
+  const job = ++drawJob;
+  return painted = (async () => {
+    const head = fonts[$('titleFont').value], body = fonts[$('textFont').value];
+    const words = S.title + cased(S.title) + S.tag + S.sub + S.by + S.credit + ' ';
+    const loads = [loadFont(head, words), loadFont(body, words)];
+    await new Promise(requestAnimationFrame);
+    if (job === drawJob) draw();
+    const [h] = await Promise.all(loads);
+    if (job !== drawJob) return painted;
+    draw();
+    if (h.length && !h.some(Boolean)) note($('fontStatus'), `The font files for ${head.name} couldn't be downloaded, so a stand-in is showing. You can add the font below.`, true);
+  })();
+}
+
+/* ---------- Moving the photo ---------- */
+function movePhoto(dx, dy) {
+  if (!photo) return;
+  const b = photoBox(canvas.width, canvas.height), clamp = v => Math.max(0, Math.min(1, v));
+  const slackX = canvas.width - b.w, slackY = canvas.height - b.h;
+  if (Math.abs(slackX) > .5) pan.x = clamp(pan.x + dx / slackX);
+  if (Math.abs(slackY) > .5) pan.y = clamp(pan.y + dy / slackY);
+  redraw();
+}
+let grab = null;
+canvas.addEventListener('pointerdown', e => { if (e.button) return; grab = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!grab) return;
+  const k = canvas.width / canvas.getBoundingClientRect().width;
+  movePhoto((e.clientX - grab.x) * k, (e.clientY - grab.y) * k);
+  grab = {x: e.clientX, y: e.clientY};
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { grab = null; });
+canvas.addEventListener('keydown', e => {
+  const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+  if (!d) return;
+  e.preventDefault(); movePhoto(d[0] * canvas.width / 50, d[1] * canvas.width / 50);
+});
+
+/* ---------- Saving ---------- */
+async function picture(type) {
+  await redraw();
+  return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The image could not be made.')), type, .92));
+}
+function fileName() {
+  const slug = S.title.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'social-image';
+  return `${slug}-${canvas.width}x${canvas.height}.${S.format === 'jpeg' ? 'jpg' : 'png'}`;
+}
+$('download').addEventListener('click', async () => {
+  try {
+    const blob = await picture('image/' + S.format);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName();
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    note($('saveStatus'), '');
+  } catch (e) { note($('saveStatus'), e.message, true); }
+});
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({'image/png': picture('image/png')})]);   // Safari needs the promise itself
+    note($('saveStatus'), 'Copied.');
+  } catch { note($('saveStatus'), 'This browser wouldn\'t copy the image. Use Download instead.', true); }
+});
+
+// On phones this opens the share sheet, which can save to Photos or go straight to an app
+try { $('share').hidden = !navigator.canShare?.({files: [new File(['x'], 'x.png', {type: 'image/png'})]}); } catch { /* not offered */ }
+$('share').addEventListener('click', async () => {
+  try {
+    const type = 'image/' + S.format;
+    await navigator.share({files: [new File([await picture(type)], fileName(), {type})]});
+    note($('saveStatus'), '');
+  } catch (e) { if (e.name !== 'AbortError') note($('saveStatus'), 'This browser wouldn\'t share the image. Use Download instead.', true); }
+});
+
+/* ---------- Start ---------- */
+fonts.title = {label: 'System font', name: 'system-ui', stack: 'system-ui,sans-serif', faces: []};
+fonts.body = {...fonts.title, label: 'System font (small text)'};
+fillFonts();
+set({...S});
+fillWeights();
+</script>
+</body>
+</html>
