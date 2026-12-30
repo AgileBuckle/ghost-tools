@@ -117,30 +117,20 @@ Then open <http://localhost:4323>.
 Upload `index.html`; it is the whole tool. On GitHub, go to **Settings > Pages**, deploy from the `main` branch and `/ (root)`, then open `https://<account>.github.io/<repo>/social-image-maker/`. This publishes the repo's other files too. A private repo needs a paid or education GitHub plan for Pages, and the site itself is public.
 
 - **Published posts** load through Ghost's [Content API](https://docs.ghost.org/content-api), which any website may use. `blog.agilebuckle.com` is built in. To use another blog, open "Connect a blog" on the page and paste its API URL and Content API key. They are remembered in that browser.
-- **Previews of drafts** are not in that API, and Ghost refuses its Admin API to other websites even with a key. Add the tool to your blog as below, or use the bookmark under "Open a preview of a draft" on the page.
+- **Previews of drafts** are not in that API, and Ghost refuses its Admin API to other websites even with a key. Set up the relay below, or use the bookmark under "Open a preview of a draft" on the page.
 - **Fonts:** theme font files can't be read from another website, so the tool finds the font's name and gets it from Google Fonts. If the font isn't there, upload its file.
 
 The built-in key is the read-only one Ghost already prints in every page of the blog. If it ever changes, update `BUILT_IN` in `index.html`.
 
-**Adding it to your blog, so previews work**
+**Opening previews from a website**
 
-Once the tool is on GitHub Pages, make a new page in Ghost (not a post), add an **HTML** card with this in it, and publish. Change the address if yours is different.
+[`relay.js`](social-image-maker/relay.js) is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that fetches previews for the page. It needs a free Cloudflare account, and no Ghost key or change to your blog.
 
-```html
-<script>
-fetch('https://agilebuckle.github.io/ghost-tools/social-image-maker/').then(r => r.ok ? r.text() : Promise.reject(r.status)).then(html => {
-  const f = document.createElement('iframe');
-  f.title = 'Ghost social images';
-  f.allow = 'web-share; clipboard-write';
-  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647';
-  f.srcdoc = html;
-  document.body.style.overflow = 'hidden';
-  document.body.append(f);
-}).catch(e => document.body.prepend('The social image tool could not be loaded: ' + e));
-</script>
-```
+1. Check the two lists at the top of `relay.js`: the blogs it may read, and the websites that may use it.
+2. In the Cloudflare dashboard, create a Worker, replace its code with the contents of `relay.js`, and deploy it.
+3. Put the Worker's address in `relay: ''` under `BUILT_IN` in `index.html`, and publish the page again.
 
-Open that page's address on any device. Preview links, theme fonts and published posts all load directly, with no key. Anyone who finds the page can use it, but it gives them nothing they couldn't already open. The code runs as part of your blog, so only point it at a copy you control.
+Preview links then work on any device. The relay only reads what anyone with the link could open, and refuses other blogs and the Ghost admin area. Published posts keep working if it is ever down.
 
 **Good to know**
 
