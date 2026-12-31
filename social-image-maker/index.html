@@ -188,7 +188,7 @@ body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[typ
       <h2>Words</h2>
       <div class="field"><label for="title">Title</label><textarea id="title" rows="3"></textarea><p class="hint">Press Return to choose where a line breaks.</p></div>
       <div class="field"><label class="tick"><input type="checkbox" id="showTag"> Line above the title</label><input type="text" id="tag" aria-label="Line above the title"></div>
-      <div class="field"><label class="tick"><input type="checkbox" id="showSub"> Summary</label><textarea id="sub" rows="2" aria-label="Summary"></textarea></div>
+      <div class="field"><label class="tick"><input type="checkbox" id="showSub"> Summary</label><textarea id="sub" rows="2" aria-label="Summary"></textarea><p class="hint" id="subNote" role="status" hidden></p></div>
       <div class="field"><label class="tick"><input type="checkbox" id="showBy"> Author and site</label><input type="text" id="by" aria-label="Author and site"></div>
       <div class="field"><label class="tick"><input type="checkbox" id="showCredit"> Photo credit</label><input type="text" id="credit" aria-label="Photo credit"><button class="link" type="button" id="useCaption" hidden>Use the image's caption</button></div>
     </section>
@@ -225,7 +225,7 @@ body:has(.editor textarea:focus,.editor input[type=text]:focus,.editor input[typ
       <div class="pair">
         <div class="field"><label for="pos">Height on image <span class="value"></span></label><input type="range" id="pos" min="0" max="100" data-unit="%"></div>
         <div class="field"><label for="width">Text width <span class="value"></span></label><input type="range" id="width" min="30" max="100" data-unit="%"></div>
-        <div class="field"><label for="shade">Shading</label><select id="shade"><option value="even">Even</option><option value="top">Stronger at the top</option><option value="bottom">Stronger at the bottom</option></select></div>
+        <div class="field"><label for="shade">Shading</label><select id="shade"><option value="none">None</option><option value="even">Even</option><option value="top">Stronger at the top</option><option value="bottom">Stronger at the bottom</option></select></div>
         <div class="field"><label for="dark">Shading strength <span class="value"></span></label><input type="range" id="dark" min="0" max="100" data-unit="%"></div>
         <div class="field"><label for="shadow">Text shadow <span class="value"></span></label><input type="range" id="shadow" min="0" max="100" data-unit="%"></div>
       </div>
@@ -275,6 +275,7 @@ function set(values) {
   Object.assign(S, values);
   Object.keys(values).forEach(showSetting);
   $('customSize').hidden = S.size !== 'custom';
+  $('dark').disabled = $('tint').disabled = S.shade === 'none';
   redraw();
 }
 function change(k, v) {
@@ -962,7 +963,8 @@ function draw() {
     ctx.drawImage(photo, b.x, b.y, b.w, b.h);
     if (S.mono) { ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
     const a = S.dark / 100;
-    if (S.shade === 'even') ctx.fillStyle = rgba(S.tint, a);
+    if (S.shade === 'none') ctx.fillStyle = 'transparent';
+    else if (S.shade === 'even') ctx.fillStyle = rgba(S.tint, a);
     else {
       const g = ctx.createLinearGradient(0, S.shade === 'top' ? 0 : H, 0, S.shade === 'top' ? H : 0);
       g.addColorStop(0, rgba(S.tint, a)); g.addColorStop(.35, rgba(S.tint, a * .75)); g.addColorStop(.8, rgba(S.tint, 0));
@@ -999,35 +1001,56 @@ function draw() {
   const last = by || credit;
   if (last) floor -= last.st.px * 1.5;
 
-  // Title block, made smaller if it would not fit
-  const top = margin, bottom = Math.min(H - margin, last ? floor - margin * .3 : H);
-  let blocks, height, scale = 1;
-  for (let i = 0; i < 40; i++) {
-    blocks = []; height = 0;
-    let fits = true;
-    const add = (str, st, leading, gap) => {
-      if (!str.trim()) return;
-      st.px *= scale;
-      const r = wrap(str, st, max);
-      if (!r.fits) fits = false;
-      if (blocks.length) height += gap * u * scale;
-      blocks.push({lines: r.lines, st, step: st.px * leading, y: height});
-      height += r.lines.length * st.px * leading;
-    };
-    if (S.showTag) add(S.tag, text(.034, 700), 1.3, 0);
-    add(cased(S.title), {stack: head.stack, weight: S.weight, italic: S.italic, tracking: S.tracking, px: S.titleSize / 100 * u}, S.leading, .015);
-    if (S.showSub) add(S.sub, text(.04), 1.4, .025);
-    if (fits && height <= bottom - top) break;
-    scale *= .94;
-  }
-  const y0 = top + Math.max(0, bottom - top - height) * S.pos / 100;
+  // The title is placed by itself, so nothing else that is switched on or resized can move it.
+  // The space kept at the bottom is always the same, whether or not anything is written there.
+  const top = margin, bottom = H - u * .15;
   const x = {left: margin, center: W / 2, right: W - margin}[S.align];
-  for (const b of blocks) {
-    setFont(b.st); ctx.textAlign = S.align;
-    const m = ctx.measureText('Hg');
-    const asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
-    b.lines.forEach((l, i) => ctx.fillText(l, x, y0 + b.y + i * b.step + (b.step - asc - desc) / 2 + asc));
+  // Shrinks text until it fits the space; below `least` it is cut short instead
+  const fit = (str, st, leading, space, least) => {
+    const full = st.px;
+    for (let k = 1; ; k *= .94) {
+      st.px = full * k;
+      const {lines, fits} = wrap(str, st, max), step = st.px * leading;
+      if (fits && lines.length * step <= space) return {st, step, lines, h: lines.length * step};
+      if (k * .94 >= least) continue;
+      const n = Math.max(0, Math.floor(space / step)), kept = lines.slice(0, n);
+      if (n && n < lines.length) {
+        let end = kept[n - 1];
+        while (end && ctx.measureText(end + '…').width > max) end = end.replace(/\s*\S$/u, '');
+        kept[n - 1] = end.replace(/[\s.,;:]+$/, '') + '…';
+      }
+      return {st, step, lines: kept, h: kept.length * step};
+    }
+  };
+  const put = (block, y) => {
+    setFont(block.st); ctx.textAlign = S.align;
+    const m = ctx.measureText('Hg'), asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
+    block.lines.forEach((l, i) => ctx.fillText(l, x, y + i * block.step + (block.step - asc - desc) / 2 + asc));
+  };
+
+  const title = fit(cased(S.title), {stack: head.stack, weight: S.weight, italic: S.italic, tracking: S.tracking, px: S.titleSize / 100 * u}, S.leading, bottom - top, .1);
+  const y0 = top + (bottom - top - title.h) * S.pos / 100;
+  put(title, y0);
+
+  let above = y0;
+  if (S.showTag && S.tag.trim()) {
+    const tag = fit(S.tag, text(.034, 700), 1.3, above - u * .035, .5);
+    above -= tag.h + u * .015;
+    put(tag, above);
   }
+  let cut = false;
+  if (S.showSub && S.sub.trim()) {
+    const gap = u * .025, end = y0 + title.h, under = floor - u * .02 - end - gap, over = above - gap - edge;
+    let sub = fit(S.sub, text(.04), 1.4, under, .7), y = end + gap;
+    if (sub.lines.length < 2 && sub.lines.join() !== S.sub.trim() && over > under) {     // the title sits too low
+      sub = fit(S.sub, text(.04), 1.4, over, .7);
+      y = above - gap - sub.h;
+    }
+    put(sub, y);
+    cut = !sub.lines.length ? 'There\'s no room for the summary. Move the title or make it smaller.'
+      : sub.lines.at(-1).endsWith('…') && !S.sub.trim().endsWith('…') ? 'The summary is too long to fit, so its end is cut off.' : false;
+  }
+  $('subNote').textContent = cut || ''; $('subNote').hidden = !cut;
 }
 
 let drawJob = 0, painted = Promise.resolve();
