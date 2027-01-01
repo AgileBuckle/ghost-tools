@@ -1,12 +1,13 @@
 # Ghost Tools
 
-Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing through its Admin API, and one for making social images from posts. There is nothing to install or build beyond what each tool lists below.
+Standalone tools for a [Ghost](https://ghost.org) blog: two for bulk-editing through its Admin API, one for making social images from posts, and one for making trackable links. There is nothing to install or build beyond what each tool lists below.
 
 | Tool | What it does | Start it |
 | --- | --- | --- |
 | [Alt text editor](#alt-text-editor) | Find and fill in missing image alt text | [`Ghost Alt Text.command`](alt-text-generator/Ghost%20Alt%20Text.command) or [`ghost-alt.mjs`](alt-text-generator/ghost-alt.mjs) |
 | [Ghost Admin Tools](#ghost-admin-tools) | Every [TryGhost/gctools](https://github.com/TryGhost/gctools) command in one browser page | [`Ghost Admin Tools.command`](gctools/Ghost%20Admin%20Tools.command) |
 | [Social image maker](#social-image-maker) | Turn a post's title and one of its images into a social post | [`Ghost Social Images.command`](social-image-maker/Ghost%20Social%20Images.command) or [`index.html`](social-image-maker/index.html) on a website |
+| [UTM link generator](#utm-link-generator) | Add tracking tags to a link so you can see where visitors came from | [`index.html`](utm-generator/index.html) |
 
 ## Before you start
 
@@ -18,7 +19,7 @@ Ghost Admin Tools also accepts a **staff access token**, which it needs to chang
 
 Both kinds of key can change and delete content on your blog. Keep it private and never commit it.
 
-The social image maker needs neither of these.
+The social image maker and the UTM link generator need neither of these.
 
 ## Alt text editor
 
@@ -144,3 +145,19 @@ Preview links then work on any device. The relay only reads what anyone with the
 - Opening `index.html` by double-clicking it will not work for loading posts, because browsers block pages opened as files. Uploading your own image still works.
 - Nothing is sent to your blog or changed on it.
 - If an image is hosted somewhere that blocks other pages, save it from your post and upload it in the tool.
+
+## UTM link generator
+
+Folder: [`utm-generator/`](utm-generator/)
+
+One HTML file. Paste a link, choose where you are sharing it, and copy the tagged link. Every field says what it is for and when to leave it empty.
+
+**Needs:** a current browser. It works offline, and nothing you type is sent or saved.
+
+**Start it:** double-click `index.html`.
+
+**Good to know**
+
+- It offers the five tags that Ghost's analytics and [Umami](https://docs.umami.is/docs/utm) record: source, medium, campaign, content and term.
+- Anything else already in the link is kept. Old UTM tags are replaced, and `ref` and `source` are removed because Ghost would count them instead of your source. The page tells you what it removed.
+- To change the choices, edit `SOURCES` and `MEDIUMS` in `index.html`.
