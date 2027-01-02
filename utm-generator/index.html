@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UTM link generator</title>
+<style>
+:root{--bg:#0d0d0d;--surface:#161616;--raised:#1e1e1e;--border:#2a2a2a;--line:#5c5c5c;--accent:#e8ff47;--accent-dim:rgba(232,255,71,.12);--text:#f0f0f0;--muted:#9a9a9a;--danger:#ff6b6b;--radius:6px;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{padding:14px 24px;border-bottom:1px solid var(--border)}
+h1{font-size:18px}
+main{max-width:760px;margin:0 auto;padding:24px 24px 80px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px}
+.field{border:0;min-width:0;margin-bottom:26px}
+.card>.field:last-child{margin-bottom:0}
+.name{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+.name span{font-weight:400;color:var(--muted)}
+.hint{color:var(--muted);font-size:13px;max-width:65ch;margin-top:5px}
+input[type=text],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;min-height:40px}
+input[aria-invalid=true]{border-color:var(--danger)}
+select+input{margin-top:8px}
+code{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--text)}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.option{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;cursor:pointer}
+.option:hover{border-color:var(--line)}
+.option:has(:checked){border-color:var(--accent);background:var(--accent-dim)}
+.option input{accent-color:var(--accent);width:16px;height:16px;margin-top:3px;flex:none}
+.option b{display:block;font-size:14px}
+.option small{display:block;color:var(--muted);font-size:13px}
+#mediumOther{margin-top:8px}
+#result{overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:12px;user-select:all;-webkit-user-select:all}
+#result.empty{color:var(--muted);user-select:none;-webkit-user-select:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--raised);border-radius:var(--radius);padding:8px 16px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--text)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#0d0d0d}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.note{border:1px solid var(--border);background:var(--raised);border-radius:var(--radius);padding:10px 14px;margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+.note.bad{border-color:var(--danger);color:var(--danger);background:none}
+@media (pointer:coarse){input,select{font-size:16px!important}}
+@media (max-width:600px){header{padding:12px 16px}main{padding:16px 16px 40px}.card{padding:16px}.options{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>UTM link generator</h1></header>
+<main>
+<form id="form" autocomplete="off">
+<section class="card">
+  <div class="field">
+    <label class="name" for="url">Link</label>
+    <input id="url" type="text" inputmode="url" spellcheck="false" placeholder="https://yourblog.com/your-post/" aria-describedby="urlHint urlNote">
+    <p class="hint" id="urlHint">The page on your blog you want people to land on. Only tag links you share somewhere else. Tagging links between your own pages hides where visitors really came from.</p>
+    <p class="note" id="urlNote" role="status" hidden></p>
+  </div>
+</section>
+
+<section class="card">
+  <div class="field">
+    <label class="name" for="source">Source <span>(utm_source, required)</span></label>
+    <select id="source" aria-describedby="sourceHint"></select>
+    <input id="sourceOther" type="text" spellcheck="false" aria-label="Your own source" placeholder="partner-blog" hidden>
+    <p class="hint" id="sourceHint"><b>Where exactly will you post this link?</b> Pick the site, app or newsletter by name. If the same link goes to two places, make one link for each.</p>
+  </div>
+
+  <fieldset class="field">
+    <legend class="name">Medium <span>(utm_medium, required)</span></legend>
+    <p class="hint"><b>What kind of place is it?</b> Source is the name, medium is the category: source <code>reddit</code>, medium <code>social</code>.</p>
+    <div class="options" id="medium"></div>
+    <input id="mediumOther" type="text" spellcheck="false" aria-label="Your own medium" placeholder="podcast" hidden>
+  </fieldset>
+
+  <div class="field">
+    <label class="name" for="campaign">Campaign <span>(utm_campaign, recommended)</span></label>
+    <input id="campaign" type="text" spellcheck="false" placeholder="spring-launch" aria-describedby="campaignHint">
+    <p class="hint" id="campaignHint"><b>Why are you sharing it?</b> Name the push this link belongs to, such as <code>spring-launch</code> or <code>new-post-2027-01</code>. Use the same name on every link in that push, whatever the source, so you can see its total.</p>
+  </div>
+
+  <div class="field">
+    <label class="name" for="content">Content <span>(utm_content, optional)</span></label>
+    <input id="content" type="text" spellcheck="false" placeholder="bio-link" aria-describedby="contentHint">
+    <p class="hint" id="contentHint"><b>Which link was clicked?</b> Only needed when two links share the same source, medium and campaign. Say what sets this one apart, such as <code>bio-link</code>, <code>story</code> or <code>top-button</code>. Otherwise leave it empty.</p>
+  </div>
+
+  <div class="field">
+    <label class="name" for="term">Term <span>(utm_term, optional)</span></label>
+    <input id="term" type="text" spellcheck="false" placeholder="productivity-apps" aria-describedby="termHint">
+    <p class="hint" id="termHint"><b>Which search keyword did you pay for?</b> Meant for paid search ads. Leave it empty for everything else.</p>
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="name">Your link</h2>
+  <p id="result" class="empty"></p>
+  <div class="row">
+    <button class="btn main" type="button" id="copy" disabled>Copy link</button>
+    <button class="btn" type="button" id="clear">Start over</button>
+    <span class="hint" id="copied" role="status" style="margin:0"></span>
+  </div>
+  <p class="hint" style="margin-top:12px">Capitals become lowercase and spaces become hyphens, because <code>Facebook</code> and <code>facebook</code> can be counted as two different things. Anyone who opens the link can read these labels, so keep private details out.</p>
+</section>
+</form>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// [value, label]. Edit these lists to change the choices. Ghost matches these values to its own
+// source names, which is why Hacker News keeps its space and X is still twitter.
+const SOURCES = [
+  ['bluesky', 'Bluesky'], ['discord', 'Discord'], ['facebook', 'Facebook'], ['github', 'GitHub'], ['google', 'Google (ads only)'],
+  ['hacker news', 'Hacker News'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['mastodon', 'Mastodon'], ['newsletter', 'My newsletter'],
+  ['pinterest', 'Pinterest'], ['reddit', 'Reddit'], ['threads', 'Threads'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['twitter', 'X (Twitter)'], ['youtube', 'YouTube']
+];
+// [value, when to pick it]
+const MEDIUMS = [
+  ['social', 'A normal, unpaid post, profile link or comment on a social network.'],
+  ['email', 'A newsletter or any other email.'],
+  ['referral', 'A link on someone else\'s website, such as a guest post or directory.'],
+  ['paid-social', 'An ad or boosted post you paid a social network for.'],
+  ['cpc', 'A search ad you pay for per click, such as Google Ads.'],
+  ['affiliate', 'A link a partner shares to earn a commission.'],
+  ['sms', 'A text message.'],
+  ['qr', 'A QR code on a poster, slide, card or other printed item.']
+];
+const OTHER = '_other';
+// The five tags Ghost and Umami record
+const TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+// Ghost uses either of these in place of utm_source when a link has one
+const OVERRIDES = ['ref', 'source'];
+
+$('source').append(new Option('Choose a source', ''), ...SOURCES.map(([v, l]) => new Option(l, v)), new Option('Somewhere else (type it)', OTHER));
+for (const [value, about] of [...MEDIUMS, [OTHER, 'None of these fit. Type your own.']]) {
+  const label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
+  const name = document.createElement('b'), hint = document.createElement('small');
+  label.className = 'option';
+  Object.assign(input, {type: 'radio', name: 'medium', value});
+  name.textContent = value === OTHER ? 'Something else' : value;
+  hint.textContent = about;
+  text.append(name, hint);
+  label.append(input, text);
+  $('medium').append(label);
+}
+
+const tidy = s => s.trim().toLowerCase().replace(/\s+/g, '-');
+// encodeURIComponent leaves these alone, but chat apps often cut a link off at them
+const encode = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
+function parseLink(text) {
+  text = text.trim();
+  if (!/^https?:\/\//i.test(text)) {
+    if (/^[a-z][a-z\d+.-]*:(?!\d)/i.test(text)) return null;   // mailto: and the like, but not localhost:2368
+    text = 'https://' + text;
+  }
+  try {
+    const u = new URL(text);
+    return /\.[^.]|^localhost$|^\[/.test(u.hostname) ? u : null;
+  } catch { return null; }
+}
+
+// Edits the query as text, so the rest of the link stays exactly as it was
+function build(u, values) {
+  const removed = [];
+  const keep = u.search.slice(1).split('&').filter(part => {
+    if (!part) return false;
+    const key = [...new URLSearchParams(part).keys()][0];
+    if (!TAGS.includes(key) && !OVERRIDES.includes(key)) return true;
+    removed.push(part);
+    return false;
+  });
+  const added = TAGS.filter(t => values[t]).map(t => t + '=' + encode(values[t]));
+  const hash = u.hash;
+  const base = new URL(u);
+  base.search = base.hash = '';
+  return {link: base.href + '?' + [...keep, ...added].join('&') + hash, removed};
+}
+
+function update() {
+  const source = $('source').value, medium = $('form').elements.medium.value;
+  $('sourceOther').hidden = source !== OTHER;
+  $('mediumOther').hidden = medium !== OTHER;
+  const values = {
+    utm_source: source === OTHER ? tidy($('sourceOther').value) : source,
+    utm_medium: medium === OTHER ? tidy($('mediumOther').value) : medium,
+    utm_campaign: tidy($('campaign').value),
+    utm_content: tidy($('content').value),
+    utm_term: tidy($('term').value)
+  };
+  const typed = $('url').value.trim();
+  const u = typed ? parseLink(typed) : null;
+  const made = u && build(u, values);
+
+  const bad = !!typed && !u;
+  $('url').setAttribute('aria-invalid', bad);
+  const message = bad ? 'This is not a web address. It should look like https://yourblog.com/your-post/'
+    : made && made.removed.length ? 'Removed from your link so it doesn\'t clash with the new tags: ' + made.removed.join(', ') : '';
+  if ($('urlNote').textContent !== message) $('urlNote').textContent = message;
+  $('urlNote').hidden = !message;
+  $('urlNote').classList.toggle('bad', bad);
+
+  const missing = [!u && 'a link', !values.utm_source && 'a source', !values.utm_medium && 'a medium'].filter(Boolean);
+  const ready = !missing.length;
+  $('result').textContent = ready ? made.link : 'Still needed: ' + missing.join(', ') + '.';
+  $('result').classList.toggle('empty', !ready);
+  $('copy').disabled = !ready;
+  $('copied').textContent = '';
+}
+
+$('form').addEventListener('input', update);
+$('form').addEventListener('submit', e => e.preventDefault());
+$('clear').addEventListener('click', () => { $('form').reset(); update(); $('url').focus(); });
+$('copy').addEventListener('click', async () => {
+  let done = false;
+  try { await navigator.clipboard.writeText($('result').textContent); done = true; } catch {
+    getSelection().selectAllChildren($('result'));
+    done = document.execCommand('copy');
+  }
+  $('copied').textContent = done ? 'Copied.' : 'Could not copy. Select the link above and copy it yourself.';
+});
+update();
+</script>
+</body>
+</html>
